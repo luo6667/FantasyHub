@@ -8,7 +8,7 @@
 4. **PR 监控**：监控本人 GitHub PR（`luo6667`），只提醒新反馈，遵守 ETag / API 限流
 5. **复习**：基于知识库导入内容自动抽取卡片，遗忘曲线（1/3/7 天）+ 记忆掌握环图
 
-> **当前阶段**：仅完成项目骨架与并行开发契约文档。数据库、RabbitMQ、Redis、Docker Compose 和 Ollama 将在迁入 **Mac（24G）** 后统一配置启动。
+Mac 本地部署配置已放在 `deploy/`。在 Mac 上执行部署的 GPT 可以从 [Podman Desktop 交接文档](deploy/README.md) 开始。
 
 ## 最终技术栈
 
@@ -19,7 +19,7 @@
   - Embedding：本地 Ollama `bge-m3`（1024 维，兼容切换 OpenAI 协议）
   - 检索：PG `pgvector`（HNSW）+ 关键词混合检索 + RRF 融合（预留 Rerank API）
   - 流式：SSE（AI 问答）；实时提醒：WebSocket（PR / 异步任务 / 同步胶囊）
-- **中间件（Mac 上 Docker Compose 启动）**：PostgreSQL 16 (`pgvector`) + Redis 7 + RabbitMQ 3 (management) + Python `parser` sidecar
+- **中间件（Mac 上用 Podman Desktop 运行）**：PostgreSQL 16 (`pgvector`) + Redis 7 + RabbitMQ 3 (management)。PDF 解析服务单独配置。
 - **任务触发**：启动 / 打开工作台补偿检测 + 手动触发（不做 24/7 空转定时轮询）
 
 ## 文档索引
@@ -30,15 +30,6 @@
 - [03-rabbitmq-topology.md](docs/03-rabbitmq-topology.md)：RabbitMQ Exchange / Queue / Retry / DLQ / Prefetch 与消息体
 - [04-eino-rag-pipeline.md](docs/04-eino-rag-pipeline.md)：CloudWeGo Eino 编排、混合检索 RRF、结构化输出与异步评审卡片
 - [05-api-contract.md](docs/05-api-contract.md)：五页完整 REST API + SSE + WebSocket + 枚举契约
-
-## 迁入 Mac 后的继续开发顺序
-
-1. 克隆仓库到 Mac，复制 `.env.example` 为 `.env` 并填入 BYOK / GitHub Token / SMTP 配置
-2. 在 Mac 宿主机安装并启动 **Ollama**，拉取 Embedding 模型：`ollama pull bge-m3`
-3. 在 `deploy/` 编写并启动 `docker-compose.yml`（`postgres`、`redis`、`rabbitmq`、`parser`）
-4. 按 `docs/02-database-schema.md` 执行数据库迁移
-5. 并行启动 `server/`（Go 热重载）与 `web/`（Vite HMR）
-6. 按照 `docs/00-kickoff.md` 完成联调与真实链路验收
 
 ## 明确不做（一期）
 
