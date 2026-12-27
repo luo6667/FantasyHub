@@ -1,0 +1,37 @@
+:root {
+  color-scheme: light;
+
+  --color-canvas: #faf4e9;
+  --color-paper: #fffbf3;
+  --color-wash: #f4e7d4;
+  --color-ink: #25190e;
+  --color-muted: #655747;
+  --color-brown: #3d2b1b;
+  --color-accent: #b96315;
+  --color-gold: #e9be7b;
+  --color-line: #e4d4bc;
+  --color-line-strong: #d9c19d;
+  --color-success: #14643c;
+  --color-success-surface: #edf3e6;
+  --color-success-line: #8fba9a;
+  --color-warning: #8f551c;
+  --color-danger: #a43c28;
+
+  --font-ui: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-editorial: Georgia, "Songti SC", SimSun, "Noto Serif CJK SC", serif;
+  --radius-control: 0.625rem;
+  --radius-panel: 0.875rem;
+  --radius-pill: 999px;
+  --page-gutter: clamp(1rem, 1.45vw, 2rem);
+  --header-gap: clamp(0.6rem, 1vw, 1.125rem);
+
+  --el-color-primary: var(--color-brown);
+  --el-font-family: var(--font-ui);
+  --el-text-color-primary: var(--color-ink);
+  --el-text-color-regular: var(--color-muted);
+  --el-text-color-placeholder: var(--color-muted);
+  --el-border-color: var(--color-line-strong);
+  --el-bg-color: var(--color-paper);
+  --el-fill-color-blank: var(--color-paper);
+  --el-border-radius-base: var(--radius-control);
+}
