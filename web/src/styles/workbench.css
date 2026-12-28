@@ -29,3 +29,8 @@
 .workbench-result:hover, .workbench-result[data-active="true"] { background: var(--color-wash); border-color: var(--color-line-strong); }
 .workbench-results li + li, .workbench-alert-list li + li { margin-top: 0.3rem; }
 .workbench-toast { pointer-events: none; }
+
+.dialog-fade-enter-active .workbench-command-dialog { animation: command-in 200ms var(--motion-ease) both; }
+@keyframes command-in { from { opacity: 0; transform: scale(.97); } }
+.workbench-toast.el-message { box-shadow: 0 6px 22px #0002; }
+.workbench-toast.el-message-fade-enter-from { transform: translate(-50%, -8px); }

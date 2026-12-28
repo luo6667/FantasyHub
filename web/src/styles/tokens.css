@@ -1,21 +1,6 @@
 :root {
   color-scheme: light;
 
-  --color-canvas: #faf4e9;
-  --color-paper: #fffbf3;
-  --color-wash: #f4e7d4;
-  --color-ink: #25190e;
-  --color-muted: #655747;
-  --color-brown: #3d2b1b;
-  --color-accent: #b96315;
-  --color-gold: #e9be7b;
-  --color-line: #e4d4bc;
-  --color-line-strong: #d9c19d;
-  --color-success: #14643c;
-  --color-success-surface: #edf3e6;
-  --color-success-line: #8fba9a;
-  --color-warning: #8f551c;
-  --color-danger: #a43c28;
 
   --font-ui: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-editorial: Georgia, "Songti SC", SimSun, "Noto Serif CJK SC", serif;
@@ -23,9 +8,9 @@
   --radius-panel: 0.875rem;
   --radius-pill: 999px;
   --page-gutter: clamp(1rem, 1.45vw, 2rem);
+  --header-height: 3.75rem;
   --header-gap: clamp(0.6rem, 1vw, 1.125rem);
 
-  --el-color-primary: var(--color-brown);
   --el-font-family: var(--font-ui);
   --el-text-color-primary: var(--color-ink);
   --el-text-color-regular: var(--color-muted);
@@ -34,4 +19,74 @@
   --el-bg-color: var(--color-paper);
   --el-fill-color-blank: var(--color-paper);
   --el-border-radius-base: var(--radius-control);
+}
+
+:root {
+  --color-canvas: #f5f4f0;
+  --color-paper: #fff;
+  --color-wash: #eeece7;
+  --color-ink: #191816;
+  --color-muted: #68655f;
+  --color-line: #e3e0da;
+  --color-line-strong: #c9c5bd;
+  --color-accent: #a74724;
+  --color-accent-soft: #f8eee8;
+  --color-success: #246746;
+  --color-success-surface: #eaf2eb;
+  --color-danger: #ad392f;
+  --color-danger-surface: #faebe8;
+  --color-warning: #8c541d;
+  --color-warning-surface: #f7efdf;
+  --color-info: #315c84;
+  --color-info-surface: #e9f0f7;
+  --color-gold: #966225;
+  --color-spotlight: #191917;
+  --color-spotlight-ink: #f7f5f0;
+  --color-spotlight-accent: #fd9d78;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #0c0c0d;
+  --color-paper: #161617;
+  --color-wash: #222224;
+  --color-ink: #f4f4f2;
+  --color-muted: #aaa9ad;
+  --color-line: #2c2c2f;
+  --color-line-strong: #4c4b51;
+  --color-accent: #ff865c;
+  --color-accent-soft: #34231d;
+  --color-success: #83d8a5;
+  --color-success-surface: #1d3025;
+  --color-danger: #ff9990;
+  --color-danger-surface: #382122;
+  --color-warning: #edb572;
+  --color-warning-surface: #32291d;
+  --color-info: #98c3ed;
+  --color-info-surface: #202c39;
+  --color-gold: #e5b681;
+  --color-spotlight: #1e1e20;
+}
+
+:root {
+  --color-brown: var(--color-ink);
+  --color-success-line: color-mix(in srgb, var(--color-success) 40%, var(--color-line));
+  --el-color-primary: var(--color-accent);
+  --el-color-success: var(--color-success);
+  --el-color-danger: var(--color-danger);
+  --el-text-color-secondary: var(--color-muted);
+  --el-text-color-disabled: var(--color-muted);
+  --el-border-color-light: var(--color-line);
+  --el-border-color-lighter: var(--color-line);
+  --el-bg-color-overlay: var(--color-paper);
+  --el-fill-color: var(--color-wash);
+  --el-fill-color-light: var(--color-wash);
+  --el-fill-color-lighter: var(--color-wash);
+  --el-disabled-bg-color: var(--color-wash);
+  --el-mask-color: #0009;
+}
+
+:root .el-message {
+  --el-message-bg-color: var(--color-paper);
+  --el-message-border-color: var(--color-line-strong);
 }
