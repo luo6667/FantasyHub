@@ -1,6 +1,4 @@
 .bookmark-page {
-  --bookmark-rule: var(--color-line);
-  --bookmark-paper: var(--color-paper);
   max-width: 90rem;
   margin-inline: auto;
   padding: clamp(1.2rem, 3vw, 2.6rem) 0 2rem;
@@ -69,7 +67,7 @@
   justify-content: center;
   gap: 0.18rem;
   padding-inline: clamp(0.65rem, 1.1vw, 1.55rem);
-  border-inline-start: 1px solid var(--bookmark-rule);
+  border-inline-start: 1px solid var(--color-line);
 }
 
 .bookmark-stats > div:first-child {
@@ -114,7 +112,7 @@
   max-width: 100%;
   gap: 0.16rem;
   padding: 0.19rem;
-  border: 1px solid var(--bookmark-rule);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   background: var(--color-wash);
 }
@@ -153,7 +151,7 @@
 .bookmark-search {
   width: clamp(9rem, 15vw, 16rem);
   --el-input-height: 2.25rem;
-  --el-input-bg-color: var(--bookmark-paper);
+  --el-input-bg-color: var(--color-paper);
 }
 
 .bookmark-control,
@@ -400,7 +398,7 @@
 }
 
 .bookmark-row + .bookmark-row {
-  border-top: 1px solid var(--bookmark-rule);
+  border-top: 1px solid var(--color-line);
 }
 
 .bookmark-row[data-result="true"] {
@@ -534,7 +532,7 @@ a.bookmark-title:hover {
   justify-content: center;
   gap: 0.28rem;
   min-height: 1.9rem;
-  border-top: 1px solid var(--bookmark-rule);
+  border-top: 1px solid var(--color-line);
   background: var(--color-wash);
   font-size: 0.81rem;
 }
@@ -549,9 +547,9 @@ a.bookmark-title:hover {
 
 .bookmark-empty,
 .bookmark-loading {
-  border: 1px solid var(--bookmark-rule);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
-  background: var(--bookmark-paper);
+  background: var(--color-paper);
 }
 
 .bookmark-empty h2 {

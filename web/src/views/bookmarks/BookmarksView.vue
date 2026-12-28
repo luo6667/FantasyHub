@@ -104,7 +104,7 @@ async function enrich(item: Bookmark) {
       <div>
         <p class="bookmark-breadcrumb">首页 <span>/</span> 收藏夹</p>
         <div class="bookmark-title-line">
-          <h1 id="page-title">我的收藏夹</h1>
+          <h1 id="page-title"><span class="text-secondary">我的</span>收藏夹</h1>
           <span v-if="stats" class="bookmark-total">共 {{ stats.total }} 项 · {{ stats.group_count }} 个用途分类</span>
         </div>
         <p class="bookmark-intro">按目的整理你收藏的项目、资讯与工具，<br class="desktop-break" />让每条收藏都随时可查、随时可用。</p>
