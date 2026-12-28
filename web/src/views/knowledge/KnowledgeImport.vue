@@ -5,16 +5,23 @@ import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
 import { computed, ref, shallowRef } from 'vue'
 import { request } from '../../api'
-import type { SourceType } from '../../types/knowledge'
+import type { DocumentTags, KnowledgeTag, SourceType } from '../../types/knowledge'
+import KnowledgeTagFields from './KnowledgeTagFields.vue'
 import { explain, isWebUrl, sourceNames, sourceTypes } from './presentation'
 
-const props = defineProps<{ initial: SourceType }>()
+const props = defineProps<{
+  initial: SourceType
+  tags?: KnowledgeTag[]
+  createTag?: (name: string) => Promise<KnowledgeTag>
+}>()
 const emit = defineEmits<{ close: []; imported: [title: string] }>()
 const kind = ref<SourceType>(props.initial)
 const file = shallowRef<File>()
 const url = ref('')
 const title = ref('')
 const busy = ref(false)
+const creatingTag = ref(false)
+const classification = ref<DocumentTags>({ category_ids: [], tag_ids: [] })
 const error = ref('')
 const accept = computed(() => kind.value === 'pdf' ? '.pdf,application/pdf' : '.md,.markdown,text/markdown')
 
@@ -30,7 +37,7 @@ function pick(event: Event) {
 }
 
 async function submit() {
-  if (busy.value) return
+  if (busy.value || creatingTag.value) return
   error.value = ''
   if (kind.value === 'rss' ? !isWebUrl(url.value.trim()) : !file.value?.size) {
     error.value = kind.value === 'rss' ? '请输入有效的 HTTP 或 HTTPS 订阅链接。' : '请选择非空的文档。'
@@ -41,12 +48,17 @@ async function submit() {
     error.value = `请选择 ${sourceNames[kind.value]} 文件。`
     return
   }
+  const tags = props.createTag ? classification.value : undefined
+  if (tags && !tags.category_ids.length) {
+    error.value = '请选择至少一个总标签。'
+    return
+  }
 
   busy.value = true
   try {
     const result = kind.value === 'rss'
-      ? await request('addRss', { feed_url: url.value.trim(), title: title.value.trim() || undefined })
-      : await request('uploadDocument', file.value!)
+      ? await request('addRss', { feed_url: url.value.trim(), title: title.value.trim() || undefined, tags })
+      : await request('uploadDocument', tags ? { file: file.value!, tags } : file.value!)
     emit('imported', result.title)
   } catch (problem) {
     error.value = explain(problem, '提交导入失败')
@@ -61,9 +73,9 @@ async function submit() {
     title="导入文档"
     :model-value="true"
     width="min(32rem, calc(100vw - 2rem))"
-    :show-close="!busy"
-    :close-on-click-modal="!busy"
-    :close-on-press-escape="!busy"
+    :show-close="!busy && !creatingTag"
+    :close-on-click-modal="!busy && !creatingTag"
+    :close-on-press-escape="!busy && !creatingTag"
     append-to-body
     @update:model-value="(open) => { if (!open) emit('close') }"
   >
@@ -84,10 +96,12 @@ async function submit() {
         <span>{{ file?.name || `选择 ${sourceNames[kind]} 文件` }}</span>
         <input id="kb-import-file" type="file" :accept="accept" :disabled="busy" @change="pick" />
       </label>
+      <KnowledgeTagFields v-if="tags && createTag" v-model="classification" v-model:creating="creatingTag"
+        :tags="tags" :create-tag="createTag" :disabled="busy" />
       <p v-if="error" class="kb-error" role="alert">{{ error }}</p>
       <div class="kb-dialog-actions">
-        <button type="button" class="kb-button" :disabled="busy" @click="emit('close')">取消</button>
-        <button type="submit" class="kb-button kb-primary" :disabled="busy">
+        <button type="button" class="kb-button" :disabled="busy || creatingTag" @click="emit('close')">取消</button>
+        <button type="submit" class="kb-button kb-primary" :disabled="busy || creatingTag">
           <Rss v-if="kind === 'rss'" :size="14" aria-hidden="true" />
           {{ busy ? '正在提交…' : kind === 'rss' ? '添加订阅' : '导入并索引' }}
         </button>

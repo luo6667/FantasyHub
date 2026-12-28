@@ -4,6 +4,27 @@ export type Feedback = 'up' | 'down' | ''
 export type ReviewAction = 'approve' | 'needs_edit'
 export type AnswerReviewStatus = 'none' | 'pending' | 'ready' | 'approved' | 'needs_edit' | 'failed'
 
+export const knowledgeCategories = {
+  frontend: '前端',
+  backend: '后端',
+  database: '数据库',
+  ai_agent: 'AI Agent',
+  algorithms: '算法',
+  handcoding: '手撕',
+} as const
+
+export type KnowledgeCategory = keyof typeof knowledgeCategories
+
+export interface DocumentTags {
+  category_ids: KnowledgeCategory[]
+  tag_ids: string[]
+}
+
+export interface KnowledgeTag {
+  id: string
+  name: string
+}
+
 export interface KnowledgeDocument {
   id: string
   title: string
@@ -17,6 +38,7 @@ export interface KnowledgeDocument {
   last_synced_at: string | null
   created_at: string
   updated_at: string
+  tags?: DocumentTags
 }
 
 export interface DocumentQuery {
@@ -28,7 +50,10 @@ export interface DocumentQuery {
 export interface RssInput {
   feed_url: string
   title?: string
+  tags?: DocumentTags
 }
+
+export type DocumentUpload = File | { file: File; tags: DocumentTags }
 
 export interface RssFeed {
   id: string

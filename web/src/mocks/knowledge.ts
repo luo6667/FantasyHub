@@ -1,15 +1,19 @@
 import type {
-  Conversation, ConversationMessage, CreateConversation, DocumentQuery, KnowledgeChunk,
+  Conversation, ConversationMessage, CreateConversation, DocumentQuery, DocumentTags, DocumentUpload, KnowledgeChunk,
   KnowledgeDocument, RssFeed, RssInput, SourceType,
 } from '../types/knowledge'
 import type { RestInput } from '../types/rest'
 import { emitMockEvent } from './events'
 import { queueJob } from './jobs'
+import { validateDocumentTags } from './knowledge-tags'
 import { chunks, conversations, documents, messages, reviewCards, reviewRecords } from './seed-knowledge'
 import { saveMockShare } from './shares'
 import { findItem, invalid, matches, mockId, timestamp, webUrl } from './utils'
 
-const feeds: RssFeed[] = []
+const feeds: RssFeed[] = documents.filter(doc => doc.source_type === 'rss').map(doc => ({
+  id: doc.id, feed_url: doc.source_url, title: doc.title, status: 'active',
+  item_count: doc.chunk_count, last_fetched_at: doc.last_synced_at,
+}))
 const shares = new Map<string, string>()
 
 export const conversationById = (id: string) => findItem(conversations, (item) => item.id === id, '会话')
@@ -66,9 +70,9 @@ function indexDocument(document: KnowledgeDocument, file?: File) {
   })
 }
 
-function newDocument(title: string, source_type: SourceType, source_url = '', file_size_bytes = 0): KnowledgeDocument {
+function newDocument(title: string, source_type: SourceType, tags: DocumentTags, source_url = '', file_size_bytes = 0): KnowledgeDocument {
   const document: KnowledgeDocument = {
-    id: mockId(), title, source_type, source_url, file_size_bytes,
+    id: mockId(), title, source_type, source_url, file_size_bytes, tags,
     status: 'pending', chunk_count: 0, card_count: 0, error_msg: '', last_synced_at: null,
     created_at: timestamp(), updated_at: timestamp(),
   }
@@ -88,15 +92,18 @@ export const knowledgeHandlers = {
     return documents.filter((document) => (!source_type || document.source_type === source_type) &&
       (!status || document.status === status) && matches(q, document.title, document.source_url))
   },
-  uploadDocument(file: File) {
+  uploadDocument(input: DocumentUpload) {
+    const file = input instanceof File ? input : input.file
     if (!/\.(md|markdown|pdf)$/i.test(file.name) || file.size === 0) invalid('请选择非空的 Markdown 或 PDF 文件')
-    const document = newDocument(file.name, /\.pdf$/i.test(file.name) ? 'pdf' : 'markdown', '', file.size)
+    const tags = validateDocumentTags(input instanceof File ? undefined : input.tags)
+    const document = newDocument(file.name, /\.pdf$/i.test(file.name) ? 'pdf' : 'markdown', tags, '', file.size)
     const accepted = structuredClone(document)
     indexDocument(document, file)
     return accepted
   },
   addRss(input: RssInput) {
     const parsed = webUrl(input.feed_url)
+    const tags = validateDocumentTags(input.tags)
     const existing = feeds.find((feed) => feed.feed_url === parsed.href)
     if (existing) return existing
 
@@ -105,7 +112,7 @@ export const knowledgeHandlers = {
       status: 'active', item_count: 0, last_fetched_at: null,
     }
     feeds.push(feed)
-    const document = newDocument(feed.title, 'rss', feed.feed_url)
+    const document = newDocument(feed.title, 'rss', tags, feed.feed_url)
     indexDocument(document)
     setTimeout(() => {
       if (documents.includes(document)) {
@@ -119,6 +126,7 @@ export const knowledgeHandlers = {
     const document = documentById(id)
     const cardIds = new Set(reviewCards.filter((card) => card.doc_id === id).map((card) => card.id))
     documents.splice(documents.indexOf(document), 1)
+    if (document.source_type === 'rss') removeMatching(feeds, feed => feed.feed_url === document.source_url)
     removeMatching(chunks, (chunk) => chunk.doc_id === id)
     removeMatching(reviewCards, (card) => card.doc_id === id)
     removeMatching(reviewRecords, (record) => cardIds.has(record.card_id))

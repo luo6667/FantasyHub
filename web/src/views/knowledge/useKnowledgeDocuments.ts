@@ -37,6 +37,13 @@ export function useKnowledgeDocuments() {
     else if (readyIds.value.has(id)) selected.value = [...selected.value, id]
   }
 
+  function setSelected(ids: string[], checked: boolean) {
+    const affected = new Set(ids.filter(id => readyIds.value.has(id)))
+    selected.value = checked
+      ? [...new Set([...selected.value, ...affected])]
+      : selected.value.filter(id => !affected.has(id))
+  }
+
   function applyStatus(event: RealtimeEvents['kb.doc.status']) {
     // Re-read the full document because the event only carries status and chunk count.
     documents.value = documents.value.map(doc => doc.id === event.doc_id
@@ -46,5 +53,5 @@ export function useKnowledgeDocuments() {
 
   onUnmounted(() => current?.abort())
 
-  return { scopeUnavailable, documents, selected, error, loading, load, toggle, applyStatus }
+  return { scopeUnavailable, documents, selected, error, loading, load, toggle, setSelected, applyStatus }
 }

@@ -1,6 +1,6 @@
 import type { Bookmark, BookmarkDigest, BookmarkGroups, BookmarkQuery, CreateBookmark, EditBookmark } from './bookmarks'
 import type {
-  Conversation, ConversationMessage, ConversationShare, CreateConversation, DocumentQuery,
+  Conversation, ConversationMessage, ConversationShare, CreateConversation, DocumentQuery, DocumentUpload,
   Feedback, KnowledgeChunk, KnowledgeDocument, KnowledgeStats, ReviewAction, RssFeed, RssInput,
 } from './knowledge'
 import type { PrOverview, PrQuery, PullRequest } from './prs'
@@ -33,7 +33,7 @@ export interface RestOperations {
   bookmarkDigest: Operation<void, BookmarkDigest>
 
   listDocuments: Operation<DocumentQuery | void, KnowledgeDocument[]>
-  uploadDocument: Operation<File, KnowledgeDocument>
+  uploadDocument: Operation<DocumentUpload, KnowledgeDocument>
   addRss: Operation<RssInput, RssFeed>
   deleteDocument: Operation<string, null>
   reindexDocument: Operation<string, QueuedJob>

@@ -130,6 +130,7 @@ function review(action: ReviewAction) {
       :loading="documents.loading.value"
       :error="documents.error.value"
       @toggle="documents.toggle"
+      @select-many="documents.setSelected"
       @refresh="documents.load"
     />
     <KnowledgeConversation

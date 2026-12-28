@@ -1,21 +1,23 @@
-import type { AnswerReview, Citation, Conversation, ConversationMessage, KnowledgeChunk, KnowledgeDocument } from '../types/knowledge'
+import type { AnswerReview, Citation, Conversation, ConversationMessage, KnowledgeCategory, KnowledgeChunk, KnowledgeDocument } from '../types/knowledge'
 import type { ReviewCard, ReviewRecord } from '../types/reviews'
 import { dayMs, seedId, timestamp } from './utils'
 
 const sourceCatalog = [
-  ['RAG 系统评估方法与实践.md', 'markdown', 131072, '第 3.2 节 > 检索质量', null, 'Recall@K 衡量前 K 个结果覆盖了多少相关文档。NDCG 对相关性和排序位置加权。'],
-  ['2025 产品需求文档.pdf', 'pdf', 4404019, '第 4.1 节 > 验收标准', 21, '端到端验收同时观察任务完成率、用户满意度与无依据回答的比例。'],
-  ['掘金 · 大模型应用周刊 RSS', 'rss', 0, '本期精选 > Agent 评估', null, '在离线评测和线上反馈间建立闭环，使用回归集跟踪工具调用成功率。'],
-  ['向量检索优化笔记.md', 'markdown', 88064, '第 2.1 节 > 检索调优', null, '重排在召回候选集内工作。提高初步召回覆盖率，再用语义相关性优化候选的排序。'],
-  ['用户研究访谈纪要 Q3.pdf', 'pdf', 2936013, '第 2 节 > 访谈发现', 5, '用户希望看到回答中的文档名称、段落标题和页码，以便回到原文核对。'],
-  ['少数派 · 效率工具 RSS', 'rss', 0, '本期精选 > 知识整理', null, '用主题和来源组织技术笔记，保留可追溯的原文引用。'],
-] as const
+  ['RAG 检索评测入门.md', 'markdown', 8192, '检索质量', null, 'Recall@K 衡量前 K 个结果覆盖了多少相关文档。NDCG 对相关性和排序位置加权。', ['ai_agent'], ['rag']],
+  ['Agent 问答验收清单.pdf', 'pdf', 64922, '端到端验收', 3, '端到端验收同时观察任务完成率、用户满意度与无依据回答的比例。', ['ai_agent'], ['rag']],
+  ['后端工程示例周刊', 'rss', 0, '本期精选 > 幂等请求', null, '重试写请求时可以复用同一个幂等键，由服务端返回已处理的结果。', ['backend'], []],
+  ['pgvector 检索与重排.md', 'markdown', 5324, '检索调优', null, '重排在召回候选集内工作。先提高初步召回覆盖率，再用语义相关性优化候选排序。', ['database', 'ai_agent'], ['rag']],
+  ['手写 Promise.all.md', 'markdown', 3072, '结果顺序与拒绝', null, '按输入索引保存兑现值，以保证结果顺序。任一输入被拒绝时拒绝外层 Promise。', ['frontend', 'handcoding'], ['typescript']],
+  ['滑动窗口题解.md', 'markdown', 4096, '最长无重复子串', null, '右指针扩展窗口。遇到重复字符时移动左指针，直到恢复窗口内字符唯一的条件。', ['algorithms'], ['leetcode', 'codetop']],
+  ['手写 LRU 缓存.md', 'markdown', 3584, '哈希表与双向链表', null, '哈希表定位节点，双向链表按访问顺序排列节点。容量满时移除最久未使用的节点。', ['algorithms', 'handcoding'], ['leetcode', 'codetop']],
+] satisfies [string, KnowledgeDocument['source_type'], number, string, number | null, string, KnowledgeCategory[], string[]][]
 
-export const documents: KnowledgeDocument[] = sourceCatalog.map(([title, source_type, file_size_bytes], index) => ({
-  id: seedId(200 + index),
+export const documents: KnowledgeDocument[] = sourceCatalog.map(([title, source_type, file_size_bytes, , , , category_ids, tag_ids], index) => ({
+  id: seedId(240 + index),
   title,
   source_type,
-  source_url: source_type === 'rss' ? (index === 2 ? 'https://juejin.cn/rss' : 'https://sspai.com/feed') : '',
+  source_url: source_type === 'rss' ? 'https://example.com/backend.xml' : '',
+  tags: { category_ids, tag_ids },
   file_size_bytes,
   status: 'ready',
   chunk_count: 1,
@@ -27,7 +29,7 @@ export const documents: KnowledgeDocument[] = sourceCatalog.map(([title, source_
 }))
 
 export const chunks: KnowledgeChunk[] = sourceCatalog.map(([, , , heading_path, page_no, content], index) => ({
-  chunk_id: seedId(300 + index),
+  chunk_id: seedId(340 + index),
   doc_id: documents[index].id,
   doc_title: documents[index].title,
   heading_path,
@@ -51,7 +53,7 @@ export function toCitation(chunk: KnowledgeChunk, index: number): Citation {
 }
 
 export const conversations: Conversation[] = [{
-  id: seedId(400),
+  id: seedId(440),
   title: 'RAG 的评估指标',
   selected_doc_ids: [],
   created_at: timestamp(-dayMs),
@@ -69,12 +71,12 @@ export const initialReview: AnswerReview = {
 
 export const messages: ConversationMessage[] = [
   {
-    id: seedId(401), conversation_id: conversations[0].id, role: 'user',
+    id: seedId(441), conversation_id: conversations[0].id, role: 'user',
     content: 'RAG 的评估指标主要有哪些？', citations: [], review_status: 'none', review_result: null,
     latency_ms: 0, is_saved_note: false, feedback: '', created_at: timestamp(-dayMs),
   },
   {
-    id: seedId(402), conversation_id: conversations[0].id, role: 'assistant',
+    id: seedId(442), conversation_id: conversations[0].id, role: 'assistant',
     content: [
       'RAG 的评估可以从三层来做：检索质量、生成质量和端到端效果。先核对召回结果是否覆盖相关文档 [1]，再观察重排和回答质量 [2]。',
       '### 主要指标',
@@ -93,15 +95,16 @@ export const messages: ConversationMessage[] = [
 const cardQuestions = [
   ['Recall@K 与 NDCG 的核心区别是什么？分别适合衡量哪类检索质量？', '如何评估相关结果的覆盖率？'],
   ['端到端验收观察哪些指标？', '什么是无依据回答？'],
-  ['为什么要同时做离线评测和线上回归？', '如何验证 Agent 工具调用是否稳定？'],
+  ['如何安全地重试写请求？', '服务端收到同一个幂等键时应该怎么处理？'],
   ['重排在检索链路中起什么作用？', '初步召回的优化目标是什么？'],
-  ['知识库引用需要保留哪些信息？', '如何让用户回到引用原文？'],
-  ['如何按主题整理技术笔记？', '为什么要保留技术笔记的来源？'],
+  ['如何保持 Promise.all 的结果顺序？', '某个输入被拒绝时会发生什么？'],
+  ['滑动窗口什么时候收缩？', '窗口必须满足什么条件？'],
+  ['LRU 缓存如何定位节点？', '缓存容量满了以后移除哪个节点？'],
 ]
 
 export const reviewCards: ReviewCard[] = chunks.flatMap((chunk, index) =>
   cardQuestions[index].map((question, offset) => ({
-    id: seedId(500 + index * 2 + offset),
+    id: seedId(540 + index * 2 + offset),
     doc_id: chunk.doc_id,
     chunk_id: chunk.chunk_id,
     heading_path: chunk.heading_path,

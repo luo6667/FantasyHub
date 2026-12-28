@@ -115,10 +115,15 @@ test('mock REST writes and asynchronous events share state across pages', async 
   assert.ok(!events.slice(beforeResync).some((event) => event.type === 'pr.feedback'))
   assert.equal((await request('prOverview')).counts.has_feedback, afterAck.counts.has_feedback)
 
-  const document = await request('uploadDocument', new File(['# 示例\n\n检索与排序'], '新笔记.md'))
+  const file = new File(['# 示例\n\n检索与排序'], '新笔记.md')
+  await assert.rejects(request('uploadDocument', file), { code: 40001, status: 400 })
+  const tags = { category_ids: ['database', 'ai_agent'], tag_ids: ['rag'] }
+  const document = await request('uploadDocument', { file, tags })
   assert.equal(document.status, 'pending')
+  assert.deepEqual(document.tags, tags)
   assert.equal((await waitFor(events, (event) => event.type === 'kb.doc.status' &&
     event.data.doc_id === document.id && event.data.status === 'ready')).data.chunk_count, 1)
+  assert.deepEqual((await request('listDocuments', { q: '新笔记' }))[0].tags, tags)
   const cards = await request('reviewQueue', { filter: 'due', doc_id: document.id })
   assert.equal(cards.length, 1)
   const schedule = await request('rateCard', { id: cards[0].id, body: { rating: 'remembered' } })
