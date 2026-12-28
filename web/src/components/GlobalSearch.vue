@@ -6,10 +6,13 @@ import 'element-plus/es/components/input/style/css'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { request } from '../api'
+import { pages } from '../router/pages'
+import { useTheme } from '../composables/useTheme'
 import type { GlobalSearch } from '../types/system'
 
 const open = defineModel<boolean>({ required: true })
 const router = useRouter()
+const { theme, toggleTheme } = useTheme()
 const input = ref<InstanceType<typeof ElInput>>()
 const query = ref('')
 const term = computed(() => query.value.trim())
@@ -40,9 +43,24 @@ const groups = computed(() => {
   ].filter((group) => group.rows.length)
 })
 
-const matches = computed(() => groups.value.flatMap((group) => group.rows.map((row) => ({
-  key: group.page + row.id, page: group.page, id: row.id, title: row.title,
-}))))
+const commands = computed(() => [
+  { key: 'theme', title: theme.value === 'dark' ? '切换浅色主题' : '切换深色主题', run: () => { void toggleTheme() } },
+  { key: 'bookmark:new', title: '新建收藏', run: () => { void router.push({ name: 'bookmarks', query: { action: 'new' } }) } },
+  { key: 'knowledge:import', title: '导入知识库文档', run: () => { void router.push({ name: 'knowledge', query: { action: 'import' } }) } },
+  ...pages.map((page) => ({ key: 'go:' + page.name, title: '前往' + page.label, run: () => { void router.push({ name: page.name }) } })),
+].filter(({ title }) => !term.value || title.toLowerCase().includes(term.value.toLowerCase())))
+
+const matches = computed(() => [
+  ...groups.value.flatMap((group) => group.rows.map((row) => ({
+    key: group.page + row.id, run: () => go(group.page, row.id, row.title),
+  }))),
+  ...commands.value,
+])
+
+function activate(run: () => void) {
+  open.value = false
+  run()
+}
 
 function cancelSearch() {
   clearTimeout(debounce)
@@ -59,7 +77,7 @@ async function search() {
     const value = await request('search', { q: term.value }, { signal: controller.signal })
     if (!controller.signal.aborted) {
       result.value = value
-      activeKey.value = matches.value[0]?.key ?? ''
+      if (!matches.value.some(({ key }) => key === activeKey.value)) activeKey.value = matches.value[0]?.key ?? ''
     }
   } catch (problem) {
     if (!controller.signal.aborted) error.value = problem instanceof Error ? problem.message : '搜索失败'
@@ -72,7 +90,7 @@ watch([open, term], ([visible, value]) => {
   cancelSearch()
   result.value = undefined
   error.value = ''
-  activeKey.value = ''
+  activeKey.value = commands.value[0]?.key ?? ''
   loading.value = Boolean(visible && value)
   if (loading.value) debounce = setTimeout(() => { void search() }, 150)
   if (!visible) query.value = ''
@@ -98,7 +116,7 @@ async function keydown(event: Event) {
   if (event.key === 'Enter') {
     event.preventDefault()
     const match = matches.value[index] ?? matches.value[0]
-    go(match.page, match.id, match.title)
+    activate(match.run)
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     const offset = event.key === 'ArrowDown' ? 1 : -1
@@ -114,7 +132,7 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <ElDialog v-model="open" title="全局搜索" width="min(36rem, calc(100vw - 2rem))" append-to-body @opened="focus">
+  <ElDialog v-model="open" title="全局搜索" class="workbench-command-dialog" width="min(36rem, calc(100vw - 2rem))" append-to-body @opened="focus">
     <section class="workbench-search" aria-label="跨页搜索">
       <ElInput
         ref="input"
@@ -131,7 +149,7 @@ defineExpose({ focus })
         {{ error }} <button type="button" class="workbench-text-button" @click="search">重试</button>
       </p>
       <p v-else-if="term && !matches.length" class="workbench-search-state" role="status">没有找到匹配的收藏、文档或 PR。</p>
-      <div v-else-if="matches.length" class="workbench-results">
+      <div v-if="groups.length || commands.length" class="workbench-results">
         <section v-for="group in groups" :key="group.page" :aria-label="group.title + '搜索结果'">
           <h3><component :is="group.icon" :size="15" aria-hidden="true" />{{ group.title }} <small>{{ group.rows.length }}</small></h3>
           <ul>
@@ -145,6 +163,17 @@ defineExpose({ focus })
               >
                 <span><strong>{{ item.title }}</strong><small>{{ item.detail }}</small></span>
                 <ArrowRight :size="15" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        </section>
+        <section v-if="commands.length" aria-label="快捷操作">
+          <h3>快捷操作</h3>
+          <ul>
+            <li v-for="command in commands" :key="command.key">
+              <button :ref="(node) => setRow(command.key, node)" class="workbench-result" type="button"
+                :data-active="activeKey === command.key" @click="activate(command.run)">
+                <span>{{ command.title }}</span><ArrowRight :size="15" aria-hidden="true" />
               </button>
             </li>
           </ul>
