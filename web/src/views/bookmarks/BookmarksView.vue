@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { spotlightMove } from '../../composables/visualFeedback'
+import FilterStrip from '../../components/FilterStrip.vue'
+import { vSegment } from '../../composables/segmentRail'
 import { ArrowRight, ArrowUp, ChevronDown, LayoutGrid, List, Plus, Search, Sparkles } from '@lucide/vue'
 import { ElDialog, ElInput, ElMessage } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
-import { computed, reactive, ref, shallowRef } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { request } from '../../api'
 import { queryText } from '../../router/query'
 import { purposes } from '../../types/bookmarks'
@@ -23,6 +26,7 @@ const {
 
 const listLayout = ref(false)
 const route = useRoute()
+const router = useRouter()
 const digestOpen = ref(false)
 const editor = shallowRef<{ item?: Bookmark; purpose: Purpose }>()
 const deletion = shallowRef<Bookmark>()
@@ -40,6 +44,12 @@ function edit(item?: Bookmark) {
 function showGroup(purpose: Purpose) {
   activePurpose.value = purpose
 }
+
+watch(() => route.query.action, (action) => {
+  if (route.name !== 'bookmarks' || action !== 'new') return
+  edit()
+  void router.replace({ query: { ...route.query, action: undefined } })
+}, { immediate: true })
 
 async function saved(item: Bookmark, created: boolean) {
   editor.value = undefined
@@ -112,7 +122,8 @@ async function enrich(item: Bookmark) {
     </header>
 
     <div class="bookmark-toolbar">
-      <div class="purpose-filter" role="group" aria-label="用途筛选">
+      <FilterStrip>
+      <div v-segment class="purpose-filter" role="group" aria-label="用途筛选">
         <button type="button" :aria-pressed="activePurpose === 'all'" @click="activePurpose = 'all'">
           全部 <span v-if="stats">{{ stats.total }}</span>
         </button>
@@ -128,6 +139,7 @@ async function enrich(item: Bookmark) {
           <span v-if="stats">{{ purposeCounts.get(purpose) ?? 0 }}</span>
         </button>
       </div>
+      </FilterStrip>
 
       <div class="bookmark-toolbar-actions">
         <ElInput
@@ -165,7 +177,7 @@ async function enrich(item: Bookmark) {
       </div>
     </div>
 
-    <aside v-if="digest" class="daily-digest" aria-labelledby="digest-title">
+    <aside v-if="digest" class="daily-digest" @pointermove="spotlightMove" aria-labelledby="digest-title">
       <div class="daily-digest-heading">
         <span class="digest-mark"><Sparkles :size="27" aria-hidden="true" /></span>
         <div>
@@ -184,7 +196,7 @@ async function enrich(item: Bookmark) {
       <button class="bookmark-control" type="button" @click="refresh">重试</button>
     </div>
 
-    <div v-if="(loading && !groups) || (filtering && !visibleGroups.length)" class="bookmark-loading" role="status">
+    <div v-if="(loading && !groups) || (filtering && !visibleGroups.length)" class="bookmark-loading loading-placeholder" role="status">
       正在加载收藏…
     </div>
     <div v-else-if="!visibleGroups.length && !loadError && !filterError" class="bookmark-empty">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vImageReveal } from '../../composables/visualFeedback'
 import { BookOpen, Ellipsis, Sparkles, Star } from '@lucide/vue'
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import 'element-plus/es/components/dropdown/style/css'
@@ -32,7 +33,7 @@ function onCommand(command: string) {
 <template>
   <li class="bookmark-row">
     <div class="project-mark" aria-hidden="true">
-      <img v-if="mark" :src="mark" alt="" width="46" height="46" />
+      <img v-image-reveal v-if="mark" :src="mark" alt="" width="46" height="46" />
       <BookOpen v-else :size="22" />
     </div>
 
