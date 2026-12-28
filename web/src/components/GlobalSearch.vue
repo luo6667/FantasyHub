@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen, Bookmark, GitPullRequest, Search } from '@lucide/
 import { ElDialog, ElInput } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
-import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { request } from '../api'
 import { pages } from '../router/pages'
@@ -20,6 +20,7 @@ const result = shallowRef<GlobalSearch>()
 const loading = ref(false)
 const error = ref('')
 const activeKey = ref('')
+let navigated = false
 const rows = new Map<string, HTMLButtonElement>()
 let current: AbortController | undefined
 let debounce: ReturnType<typeof setTimeout> | undefined
@@ -77,7 +78,7 @@ async function search() {
     const value = await request('search', { q: term.value }, { signal: controller.signal })
     if (!controller.signal.aborted) {
       result.value = value
-      if (!matches.value.some(({ key }) => key === activeKey.value)) activeKey.value = matches.value[0]?.key ?? ''
+      if (!navigated || !matches.value.some(({ key }) => key === activeKey.value)) activeKey.value = matches.value[0]?.key ?? ''
     }
   } catch (problem) {
     if (!controller.signal.aborted) error.value = problem instanceof Error ? problem.message : '搜索失败'
@@ -88,6 +89,7 @@ async function search() {
 
 watch([open, term], ([visible, value]) => {
   cancelSearch()
+  navigated = false
   result.value = undefined
   error.value = ''
   activeKey.value = commands.value[0]?.key ?? ''
@@ -110,7 +112,11 @@ function setRow(key: string, node: unknown) {
   else rows.delete(key)
 }
 
-async function keydown(event: Event) {
+watch([matches, activeKey, loading], () => {
+  if (open.value) rows.get(activeKey.value)?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
+
+function keydown(event: Event) {
   if (!(event instanceof KeyboardEvent) || event.isComposing || !matches.value.length) return
   const index = matches.value.findIndex((item) => item.key === activeKey.value)
   if (event.key === 'Enter') {
@@ -119,11 +125,10 @@ async function keydown(event: Event) {
     activate(match.run)
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
+    navigated = true
     const offset = event.key === 'ArrowDown' ? 1 : -1
     const target = matches.value[(index + offset + matches.value.length) % matches.value.length]
     activeKey.value = target.key
-    await nextTick()
-    rows.get(target.key)?.scrollIntoView({ block: 'nearest' })
   }
 }
 
