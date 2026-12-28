@@ -126,7 +126,7 @@ html {
 .animated-fold[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .animated-fold-inner { min-height: 0; overflow: hidden; }
 .fold-chevron { transition: rotate 160ms ease; }
-[aria-expanded="true"] .fold-chevron { rotate: 180deg; }
+[aria-expanded="true"] .fold-chevron { rotate: 45deg; }
 
 :where(.bookmark-row, .pr-row, .kb-doc) {
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;

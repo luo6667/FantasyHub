@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, ChevronDown, History, Star } from '@lucide/vue'
+import { ArrowRight, Plus, History, Star } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useChartColors } from '../../composables/useChartColors'
 import type { ReviewStats } from '../../types/reviews'
@@ -29,7 +29,7 @@ const todaysTotal = computed(() => reviewed.value + due.value)
       <header class="rv-panel-header">
         <div><h2 id="rv-curve-title">遗忘曲线</h2><p>复习间隔与估计记忆保持率</p></div>
         <button type="button" class="rv-link" :aria-expanded="details" aria-controls="rv-curve-details" @click="details = !details">
-          详情 <ChevronDown :size="14" class="fold-chevron" aria-hidden="true" />
+          详情 <Plus :size="14" class="fold-chevron" aria-hidden="true" />
         </button>
       </header>
       <div v-if="curve.length" class="rv-curve-plot">

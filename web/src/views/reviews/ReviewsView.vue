@@ -29,8 +29,8 @@ const recordsOpen = ref(false)
 const totalCards = computed(() => sources.value.reduce((sum, item) => sum + item.card_count, 0))
 
 function hideLeavingCard(element: Element) {
-  element.setAttribute("inert", "")
-  element.setAttribute("aria-hidden", "true")
+  element.setAttribute('inert', '')
+  element.setAttribute('aria-hidden', 'true')
 }
 
 async function focusFace() {
@@ -163,22 +163,22 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
 
         <div class="rv-card-stage">
           <Transition name="review-card" @before-leave="hideLeavingCard">
-        <ReviewFlashcard
-          v-if="current"
-          :key="current.id"
-          ref="flashcard"
-          :pressed-rating="pressedRating"
-          :card="current"
-          :source="currentSource"
-          :flipped="flipped"
-          :busy="busy"
-          :loading="loading"
-          @flip="flip"
-          @source="openExcerpt"
-          @rate="grade"
-          @edit="editor = current"
-          @master="markMastered"
-        />
+            <ReviewFlashcard
+              v-if="current"
+              :key="current.id"
+              ref="flashcard"
+              :pressed-rating="pressedRating"
+              :card="current"
+              :source="currentSource"
+              :flipped="flipped"
+              :busy="busy"
+              :loading="loading"
+              @flip="flip"
+              @source="openExcerpt"
+              @rate="grade"
+              @edit="editor = current"
+              @master="markMastered"
+            />
           </Transition>
         </div>
         <p v-if="!current && loading" class="rv-empty loading-placeholder" role="status">正在加载卡片…</p>
