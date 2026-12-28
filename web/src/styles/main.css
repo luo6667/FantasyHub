@@ -8,20 +8,33 @@
   --color-secondary: var(--color-muted);
 }
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+:where(html, body, main, section, aside, article, header, nav, footer, dialog, .el-dialog, .el-popper) {
+  transition: background-color var(--duration-base), border-color var(--duration-base), color var(--duration-base);
+}
+:where(.theme-reveal, .theme-reveal *:not(.theme-thumb, .theme-thumb svg)) { transition-duration: 0s !important; }
+.tabular-nums, .mono-meta, time, dd, kbd { font-variant-numeric: tabular-nums; }
+.mono-meta, kbd { font-family: var(--font-mono); }
+
 html {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-ui);
 }
 
-:focus-visible {
+:focus-visible, .el-input__wrapper:has(input:focus-visible) {
   outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 :root {
-  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-duration: 220ms;
+  --motion-ease: var(--ease-out-quart);
+  --motion-duration: var(--duration-base);
 }
 
 .theme-reveal::view-transition-old(root),
@@ -56,7 +69,7 @@ html {
   border-color: transparent;
 }
 
-:where(button, .kb-citation) { transition: background-color 140ms ease, border-color 140ms ease, scale 110ms ease, translate 140ms ease; }
+:where(button, .kb-citation) { transition: background-color 140ms ease, border-color 140ms ease, scale 90ms ease, translate 140ms ease; }
 :where(button:not(:disabled)):active { scale: .97; }
 .kb-citation[data-related="true"] { translate: 0 -2px; }
 @keyframes workbench-pulse { from { opacity: .55; } to { opacity: 1; } }

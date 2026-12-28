@@ -3,7 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#faf4e9" />
+    <meta name="theme-color" content="#f7f6f3" />
+    <script>
+      (() => {
+        let theme
+        try { theme = localStorage.getItem('fantasy-theme') } catch {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+        const root = document.documentElement
+        root.dataset.theme = theme
+        root.classList.toggle('dark', theme === 'dark')
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0a0a0b' : '#f7f6f3'
+      })()
+    </script>
+    <style>html { background-color: #f7f6f3 } html.dark { background-color: #0a0a0b }</style>
     <link rel="icon" type="image/png" href="/src/assets/fantasy-hub-mark.png" />
     <title>Fantasy Hub</title>
   </head>

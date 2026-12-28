@@ -32,5 +32,11 @@
 
 .dialog-fade-enter-active .workbench-command-dialog { animation: command-in 200ms var(--motion-ease) both; }
 @keyframes command-in { from { opacity: 0; transform: scale(.97); } }
-.workbench-toast.el-message { box-shadow: 0 6px 22px #0002; }
+.workbench-toast .el-message__icon {
+  border-radius: 50%;
+  background: currentColor;
+  width: .5rem;
+  height: .5rem;
+}
+.workbench-toast .el-message__icon svg { display: none; }
 .workbench-toast.el-message-fade-enter-from { transform: translate(-50%, -8px); }

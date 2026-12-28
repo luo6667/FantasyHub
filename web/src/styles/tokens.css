@@ -1,92 +1,181 @@
-:root {
+/* web/src/styles/tokens.css */
+:root,
+:root[data-theme="light"] {
   color-scheme: light;
 
+  /* Surfaces */
+  --color-canvas: #f7f6f3;          /* 温润建筑石色主画布 */
+  --color-paper: #ffffff;           /* 主卡片与面板底色 */
+  --color-wash: #f0eee9;            /* 次级填充、Hover 态、胶囊轨底色 */
+  --color-surface-subtle: #faf9f7;  /* 轻微分层底色 */
+  --color-spotlight: #171615;       /* 深黑高对比焦点卡（摘要/编辑导读） */
+  --color-spotlight-ink: #f5f4f0;
+  --color-spotlight-muted: #a6a29a;
+  --color-spotlight-line: #2d2b28;
 
-  --font-ui: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-editorial: Georgia, "Songti SC", SimSun, "Noto Serif CJK SC", serif;
-  --radius-control: 0.625rem;
-  --radius-panel: 0.875rem;
+  /* Text */
+  --color-ink: #181614;
+  --color-ink-soft: #3a3733;
+  --color-muted: #74706a;
+  --color-brown: #181614;           /* 兼容旧引用：统一映射到主墨黑 */
+
+  /* Brand & Accent */
+  --color-accent: #d95d2b;          /* 克制的赤陶暖橙 */
+  --color-accent-hover: #c24e20;
+  --color-accent-soft: #f9ebe4;
+  --color-accent-line: #ecc3b0;
+  --color-gold: #c98a3f;
+
+  /* Borders */
+  --color-line: #e6e3dc;
+  --color-line-strong: #d4d0c7;
+
+  /* Semantic */
+  --color-success: #1f6b45;
+  --color-success-surface: #ebf4ee;
+  --color-success-line: #b4d4c0;
+  --color-warning: #9a5b13;
+  --color-warning-surface: #fbf2e4;
+  --color-danger: #b43c2c;
+  --color-danger-surface: #f9eae7;
+  --color-info: #2d5f8f;
+  --color-info-surface: #ebf2f8;
+
+  /* Shadows（保持极克制） */
+  --shadow-xs: 0 1px 2px rgba(24, 22, 20, 0.04);
+  --shadow-sm: 0 2px 6px rgba(24, 22, 20, 0.06);
+  --shadow-popover: 0 12px 32px rgba(24, 22, 20, 0.12), 0 2px 6px rgba(24, 22, 20, 0.05);
+
+  /* Typography */
+  --font-ui: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-editorial: "Iowan Old Style", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii（统一收敛，避免圆角混乱） */
+  --radius-sm: 0.375rem;      /* 6px: kbd、小徽章 */
+  --radius-control: 0.5rem;   /* 8px: 按钮、输入框 */
+  --radius-panel: 0.75rem;    /* 12px: 卡片、面板 */
   --radius-pill: 999px;
-  --page-gutter: clamp(1rem, 1.45vw, 2rem);
-  --header-height: 3.75rem;
-  --header-gap: clamp(0.6rem, 1vw, 1.125rem);
 
+  /* Layout */
+  --page-gutter: clamp(1rem, 1.8vw, 2.25rem);
+  --header-height: 3.75rem;
+  --header-gap: clamp(0.5rem, 0.9vw, 1rem);
+
+  /* Motion */
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 340ms;
+
+  /* Chart tokens（供 ECharts 动态读取） */
+  --chart-grid: #e6e3dc;
+  --chart-axis: #d4d0c7;
+  --chart-label: #74706a;
+  --chart-pie-border: #ffffff;
+  --chart-accent: #d95d2b;
+  --chart-accent-soft: rgba(217, 93, 43, 0.22);
+  --chart-success: #2f7d52;
+  --chart-success-soft: rgba(47, 125, 82, 0.22);
+
+  /* Element Plus Mapping */
+  --el-color-primary: var(--color-ink);
   --el-font-family: var(--font-ui);
   --el-text-color-primary: var(--color-ink);
   --el-text-color-regular: var(--color-muted);
+  --el-text-color-secondary: var(--color-muted);
   --el-text-color-placeholder: var(--color-muted);
   --el-border-color: var(--color-line-strong);
+  --el-border-color-light: var(--color-line);
+  --el-border-color-lighter: var(--color-line);
   --el-bg-color: var(--color-paper);
+  --el-bg-color-overlay: var(--color-paper);
   --el-fill-color-blank: var(--color-paper);
+  --el-fill-color-light: var(--color-wash);
+  --el-fill-color: var(--color-wash);
   --el-border-radius-base: var(--radius-control);
-}
-
-:root {
-  --color-canvas: #f5f4f0;
-  --color-paper: #fff;
-  --color-wash: #eeece7;
-  --color-ink: #191816;
-  --color-muted: #68655f;
-  --color-line: #e3e0da;
-  --color-line-strong: #c9c5bd;
-  --color-accent: #a74724;
-  --color-accent-soft: #f8eee8;
-  --color-success: #246746;
-  --color-success-surface: #eaf2eb;
-  --color-danger: #ad392f;
-  --color-danger-surface: #faebe8;
-  --color-warning: #8c541d;
-  --color-warning-surface: #f7efdf;
-  --color-info: #315c84;
-  --color-info-surface: #e9f0f7;
-  --color-gold: #966225;
-  --color-spotlight: #191917;
-  --color-spotlight-ink: #f7f5f0;
-  --color-spotlight-accent: #fd9d78;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #0c0c0d;
-  --color-paper: #161617;
-  --color-wash: #222224;
-  --color-ink: #f4f4f2;
-  --color-muted: #aaa9ad;
-  --color-line: #2c2c2f;
-  --color-line-strong: #4c4b51;
-  --color-accent: #ff865c;
-  --color-accent-soft: #34231d;
-  --color-success: #83d8a5;
-  --color-success-surface: #1d3025;
-  --color-danger: #ff9990;
-  --color-danger-surface: #382122;
-  --color-warning: #edb572;
-  --color-warning-surface: #32291d;
-  --color-info: #98c3ed;
-  --color-info-surface: #202c39;
-  --color-gold: #e5b681;
-  --color-spotlight: #1e1e20;
+
+  /* Surfaces（方案 B：曜石工作室暗夜） */
+  --color-canvas: #0a0a0b;
+  --color-paper: #141416;
+  --color-wash: #1c1c1f;
+  --color-surface-subtle: #101012;
+  --color-spotlight: #1c1c1f;
+  --color-spotlight-ink: #f4f4f5;
+  --color-spotlight-muted: #9a9aa2;
+  --color-spotlight-line: #2e2e33;
+
+  /* Text */
+  --color-ink: #f4f4f5;
+  --color-ink-soft: #d4d4d8;
+  --color-muted: #8e8e93;
+  --color-brown: #f4f4f5;
+
+  /* Brand & Accent */
+  --color-accent: #ff642d;
+  --color-accent-hover: #ff7a4a;
+  --color-accent-soft: rgba(255, 100, 45, 0.14);
+  --color-accent-line: rgba(255, 100, 45, 0.35);
+  --color-gold: #f5a64b;
+
+  /* Borders */
+  --color-line: #27272a;
+  --color-line-strong: #36363b;
+
+  /* Semantic */
+  --color-success: #4ade80;
+  --color-success-surface: rgba(74, 222, 128, 0.12);
+  --color-success-line: rgba(74, 222, 128, 0.28);
+  --color-warning: #fbbf24;
+  --color-warning-surface: rgba(251, 191, 36, 0.12);
+  --color-danger: #f87171;
+  --color-danger-surface: rgba(248, 113, 113, 0.12);
+  --color-info: #60a5fa;
+  --color-info-surface: rgba(96, 165, 250, 0.12);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+
+  /* Chart tokens */
+  --chart-grid: #27272a;
+  --chart-axis: #36363b;
+  --chart-label: #8e8e93;
+  --chart-pie-border: #141416;
+  --chart-accent: #ff642d;
+  --chart-accent-soft: rgba(255, 100, 45, 0.22);
+  --chart-success: #4ade80;
+  --chart-success-soft: rgba(74, 222, 128, 0.18);
+
+  /* Element Plus Mapping */
+  --el-color-primary: var(--color-ink);
+  --el-mask-color: rgba(0, 0, 0, 0.65);
 }
 
-:root {
-  --color-brown: var(--color-ink);
-  --color-success-line: color-mix(in srgb, var(--color-success) 40%, var(--color-line));
-  --el-color-primary: var(--color-accent);
+:root, :root[data-theme] {
+  --color-spotlight-accent: #ff976d;
+  --color-accent-text: color-mix(in srgb, var(--color-accent) 75%, var(--color-ink));
   --el-color-success: var(--color-success);
   --el-color-danger: var(--color-danger);
-  --el-text-color-secondary: var(--color-muted);
+  --el-color-error: var(--color-danger);
+  --el-color-warning: var(--color-warning);
+  --el-color-info: var(--color-info);
   --el-text-color-disabled: var(--color-muted);
-  --el-border-color-light: var(--color-line);
-  --el-border-color-lighter: var(--color-line);
-  --el-bg-color-overlay: var(--color-paper);
-  --el-fill-color: var(--color-wash);
-  --el-fill-color-light: var(--color-wash);
   --el-fill-color-lighter: var(--color-wash);
   --el-disabled-bg-color: var(--color-wash);
-  --el-mask-color: #0009;
+  --el-color-primary-light-9: var(--color-wash);
+  --el-color-primary-light-8: var(--color-accent-soft);
+  --el-box-shadow-light: var(--shadow-popover);
 }
 
 :root .el-message {
   --el-message-bg-color: var(--color-paper);
   --el-message-border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-popover);
 }

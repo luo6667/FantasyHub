@@ -14,19 +14,28 @@ try {
 }
 
 system.addEventListener('change', (event) => { systemDark.value = event.matches })
-const theme = computed(() => preference.value ?? (systemDark.value ? 'dark' : 'light'))
+const theme = computed<Theme>({
+  get: () => preference.value ?? (systemDark.value ? 'dark' : 'light'),
+  set: setTheme,
+})
+const isDark = computed(() => theme.value === 'dark')
+
+function setTheme(mode: Theme) {
+  preference.value = mode
+  try { localStorage.setItem(key, mode) } catch { /* session only */ }
+}
 
 watch(theme, (mode) => {
   document.documentElement.dataset.theme = mode
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'dark' ? '#0c0c0d' : '#f5f4f0')
+  document.documentElement.classList.toggle('dark', mode === 'dark')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'dark' ? '#0a0a0b' : '#f7f6f3')
 }, { immediate: true, flush: 'sync' })
 
 let switching = false
 
 export function useTheme() {
   function applyTheme() {
-    preference.value = theme.value === 'dark' ? 'light' : 'dark'
-    try { localStorage.setItem(key, preference.value) } catch { /* session only */ }
+    setTheme(isDark.value ? 'light' : 'dark')
   }
 
   async function toggleTheme(event?: MouseEvent) {
@@ -56,5 +65,5 @@ export function useTheme() {
       switching = false
     }
   }
-  return { theme, toggleTheme }
+  return { theme, isDark, toggleTheme, setTheme }
 }
