@@ -59,7 +59,7 @@ watch(() => props.messages, async (messages, previous) => {
   if (!pane) return
   const nearEnd = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 115
   const added = messages.length > previous.length && previous.length > 0
-  if (nearEnd || added || props.sending) {
+  if (nearEnd || added) {
     await nextTick()
     if (props.sending || previous.length > 0) pane.scrollTop = pane.scrollHeight
   }
