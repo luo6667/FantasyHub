@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { spotlightMove } from '../../composables/visualFeedback'
 import { ArrowRight, CalendarDays, GitPullRequest, Sparkles, Star } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ReportMetrics, WeeklyReport } from '../../types/reports'
@@ -25,7 +26,7 @@ function change(type: Metric) {
 <template>
   <div class="report-hero" :class="{ 'report-hero-solo': !report }">
     <header class="report-intro">
-      <p class="report-kicker">WEEKLY HOTSPOT REPORT <span v-if="report">· VOL. {{ report.issue_no }}</span></p>
+      <p class="report-kicker">ISSUE <span v-if="report">{{ String(report.issue_no).padStart(3, '0') }}</span></p>
       <div class="report-title-line">
         <h1 id="page-title">{{ current ? '本周热点报告' : '热点周报' }}</h1>
         <div v-if="report" class="report-issue-meta">
@@ -43,8 +44,8 @@ function change(type: Metric) {
       </div>
     </header>
 
-    <section v-if="report" class="report-summary report-panel" aria-labelledby="report-summary-title">
-      <h2 id="report-summary-title"><Sparkles :size="17" aria-hidden="true" />{{ current ? '本周 AI 摘要' : '本期 AI 摘要' }}</h2>
+    <section v-if="report" class="report-summary report-panel" @pointermove="spotlightMove" aria-labelledby="report-summary-title">
+      <h2 id="report-summary-title"><Sparkles :size="17" aria-hidden="true" />编辑导读</h2>
       <p>{{ report.ai_summary || '本期摘要正在生成。' }}</p>
       <button v-if="report.ai_summary" type="button" class="report-link" @click="$emit('summary')">
         阅读完整摘要 <ArrowRight :size="15" aria-hidden="true" />
@@ -65,6 +66,7 @@ function change(type: Metric) {
         </p>
         <ReportSparkline
           :values="report.metrics.sparklines[metric.key]"
+          :period-start="report.period_start"
           :label="metric.label + '一周趋势'"
           :tone="metric.key === 'news_count' ? 'green' : 'gold'"
         />

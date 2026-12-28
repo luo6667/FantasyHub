@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vImageReveal } from '../../composables/visualFeedback'
 import { ArrowRight, Bookmark, CircleCheck, GitFork, Heart, Sparkles, Star } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { Recommendation } from '../../types/reports'
@@ -30,7 +31,7 @@ const available = computed(() => props.items.filter(({ is_bookmarked }) => !is_b
     <ul v-if="visible.length" class="report-recommend-list">
       <li v-for="item in visible" :key="item.url" class="report-recommend-row">
         <div class="report-repo-mark">
-          <img v-if="projectMark(item.url)" :src="projectMark(item.url)" alt="" width="43" height="43" />
+          <img v-image-reveal v-if="projectMark(item.url)" :src="projectMark(item.url)" alt="" width="43" height="43" />
           <GitFork v-else :size="22" aria-hidden="true" />
         </div>
         <div class="report-recommend-content">

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { vImageReveal } from '../../composables/visualFeedback'
+import FilterStrip from '../../components/FilterStrip.vue'
+import { vSegment } from '../../composables/segmentRail'
 import { ArrowRight, GitFork, Sparkles, Star } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { TrendingRepo } from '../../types/reports'
@@ -41,18 +44,20 @@ function choose(key: string) {
           <p>按本期 Star 增量排序</p>
         </div>
       </div>
-      <div class="report-trend-filters" role="group" aria-label="筛选热门项目语言和方向">
+      <FilterStrip>
+      <div v-segment class="report-trend-filters" role="group" aria-label="筛选热门项目语言和方向">
         <button v-for="item in filters" :key="item.key" type="button" :aria-pressed="filter === item.key" @click="choose(item.key)">
           {{ item.label }}
         </button>
       </div>
+      </FilterStrip>
     </header>
 
     <ol v-if="visible.length" class="report-trend-list">
       <li v-for="{ item, rank } in visible" :key="item.url" class="report-trend-row" :value="rank">
-        <div class="report-trend-rank" :aria-label="'第 ' + rank + ' 名'">{{ rank }}</div>
+        <div class="report-trend-rank" :aria-label="'第 ' + rank + ' 名'">{{ String(rank).padStart(2, '0') }}</div>
         <div class="report-repo-mark">
-          <img v-if="projectMark(item.url)" :src="projectMark(item.url)" alt="" width="34" height="34" />
+          <img v-image-reveal v-if="projectMark(item.url)" :src="projectMark(item.url)" alt="" width="34" height="34" />
           <GitFork v-else :size="22" aria-hidden="true" />
         </div>
         <div class="report-trend-details">

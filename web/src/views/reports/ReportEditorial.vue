@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vImageReveal } from '../../composables/visualFeedback'
 import { ArrowRight, Newspaper, Sparkles } from '@lucide/vue'
 import type { ReportArticle } from '../../types/reports'
 import { newsImage, publicationDate, webHref } from './presentation'
@@ -45,7 +46,7 @@ defineProps<{ opinions: ReportArticle[]; news: ReportArticle[] }>()
         <li v-for="article in news" :key="article.url">
           <component :is="webHref(article.url) ? 'a' : 'article'" :href="webHref(article.url)" target="_blank" rel="noopener noreferrer" class="report-news-card">
             <div class="report-news-picture">
-              <img v-if="newsImage(article.source)" :src="newsImage(article.source)" alt="" width="234" height="74" loading="lazy" />
+              <img v-image-reveal v-if="newsImage(article.source)" :src="newsImage(article.source)" alt="" width="234" height="74" loading="lazy" />
               <Newspaper v-else :size="29" aria-hidden="true" />
             </div>
             <span class="report-news-body">

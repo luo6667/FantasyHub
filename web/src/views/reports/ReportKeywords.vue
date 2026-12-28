@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useTheme } from '../../composables/useTheme'
 import { keywordOption, ReportChart } from './chartOptions'
 import { compactCount } from './presentation'
 
 const props = defineProps<{ keywords: { keyword: string; count: number }[] }>()
 const ranked = computed(() => [...props.keywords].sort((a, b) => b.count - a.count))
-const option = computed(() => keywordOption(ranked.value))
+const { theme } = useTheme()
+const option = computed(() => keywordOption(ranked.value, theme.value))
 const description = computed(() => '关键词热度，' + ranked.value.map(({ keyword, count }) => keyword + ' ' + compactCount(count)).join('，'))
 </script>
 

@@ -65,7 +65,7 @@ async function save(item: Recommendation) {
       </div>
       <ReportEditorial :opinions="report.ai_opinions" :news="report.ai_news" />
     </template>
-    <p v-else-if="loading" class="report-panel report-empty" role="status">正在加载周报…</p>
+    <p v-else-if="loading" class="report-panel report-empty loading-placeholder" role="status">正在加载周报…</p>
     <p v-else-if="!loadError && !generating" class="report-panel report-empty">暂无热点周报。</p>
 
     <ElDialog v-model="historyOpen" title="往期周报" width="min(34rem, calc(100vw - 2rem))" append-to-body>
