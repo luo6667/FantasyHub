@@ -21,11 +21,17 @@ const {
   error, metaError, actionError, notice, refresh, rate, edit, move, restart,
 } = useReviewSession()
 
+const pressedRating = ref<ReviewRating>()
 const flashcard = ref<InstanceType<typeof ReviewFlashcard>>()
 const editor = shallowRef<ReviewCard>()
 const excerpt = shallowRef<{ chunk_id: string; doc_title: string; heading_path: string }>()
 const recordsOpen = ref(false)
 const totalCards = computed(() => sources.value.reduce((sum, item) => sum + item.card_count, 0))
+
+function hideLeavingCard(element: Element) {
+  element.setAttribute("inert", "")
+  element.setAttribute("aria-hidden", "true")
+}
 
 async function focusFace() {
   await nextTick()
@@ -41,8 +47,15 @@ async function navigate(step: 1 | -1) {
   await focusFace()
 }
 
-async function grade(rating: ReviewRating) {
-  if (await rate(rating)) await focusFace()
+async function grade(rating: ReviewRating, keyboard = false) {
+  if (pressedRating.value) return
+  const cardId = current.value?.id
+  if (keyboard && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    pressedRating.value = rating
+    await new Promise((resolve) => setTimeout(resolve, 110))
+    pressedRating.value = undefined
+  }
+  if (cardId === current.value?.id && await rate(rating)) await focusFace()
 }
 
 async function markMastered() {
@@ -76,7 +89,7 @@ function openExcerpt() {
 
 function shortcuts(event: KeyboardEvent) {
   if (event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented ||
-      editor.value || excerpt.value || recordsOpen.value || !current.value || busy.value) return
+      editor.value || excerpt.value || recordsOpen.value || !current.value || busy.value || pressedRating.value) return
   const target = event.target instanceof Element ? event.target : null
   if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="dialog"]')) return
 
@@ -93,7 +106,7 @@ function shortcuts(event: KeyboardEvent) {
   const rating = ratings.find(({ key }) => key === event.key)
   if (rating && flipped.value) {
     event.preventDefault()
-    void grade(rating.value)
+    void grade(rating.value, true)
   }
 }
 
@@ -148,9 +161,13 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
         </div>
         <p v-else-if="notice" class="rv-notice" role="status">{{ notice }}</p>
 
+        <div class="rv-card-stage">
+          <Transition name="review-card" @before-leave="hideLeavingCard">
         <ReviewFlashcard
           v-if="current"
+          :key="current.id"
           ref="flashcard"
+          :pressed-rating="pressedRating"
           :card="current"
           :source="currentSource"
           :flipped="flipped"
@@ -162,8 +179,10 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
           @edit="editor = current"
           @master="markMastered"
         />
-        <p v-else-if="loading" class="rv-empty" role="status">正在加载卡片…</p>
-        <div v-else-if="!error" class="rv-empty">
+          </Transition>
+        </div>
+        <p v-if="!current && loading" class="rv-empty loading-placeholder" role="status">正在加载卡片…</p>
+        <div v-else-if="!current && !error" class="rv-empty">
           <h2>{{ completed ? '这一轮已完成' : query.trim() ? '没有匹配的卡片' : filter === 'due' ? '暂无待复习卡片' : '暂无复习卡片' }}</h2>
           <p v-if="source">{{ source.title }}</p>
           <button v-if="query.trim()" type="button" class="rv-button" @click="query = ''">清除搜索</button>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, ChevronDown, History, Star } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import { useChartColors } from '../../composables/useChartColors'
 import type { ReviewStats } from '../../types/reviews'
 import { forgettingOption, masteryOption, ReviewChart } from './chartOptions'
 import { masteryInfo, masteryStates } from './presentation'
@@ -8,13 +9,14 @@ import ReviewRecords from './ReviewRecords.vue'
 
 const props = defineProps<{ stats: ReviewStats }>()
 defineEmits<{ records: [] }>()
+const colors = useChartColors()
 const details = ref(false)
 const curve = computed(() => [...props.stats.forgetting_curve].sort((a, b) => a.day - b.day))
-const forgetting = computed(() => forgettingOption(curve.value))
+const forgetting = computed(() => forgettingOption(curve.value, colors.value))
 const counts = computed(() => props.stats.mastery_distribution)
 const total = computed(() => masteryStates.reduce((sum, key) => sum + counts.value[key], 0))
 const percent = computed(() => total.value ? Math.round(100 * counts.value.mastered / total.value) : 0)
-const mastery = computed(() => masteryOption(counts.value))
+const mastery = computed(() => masteryOption(counts.value, colors.value))
 const masteryLabel = computed(() => '记忆掌握分布，' + masteryStates.map((key) => masteryInfo[key].label + ' ' + counts.value[key] + ' 张').join('，'))
 const reviewed = computed(() => props.stats.today_progress.reviewed_count)
 const due = computed(() => props.stats.today_progress.due_count)
@@ -27,14 +29,16 @@ const todaysTotal = computed(() => reviewed.value + due.value)
       <header class="rv-panel-header">
         <div><h2 id="rv-curve-title">遗忘曲线</h2><p>复习间隔与估计记忆保持率</p></div>
         <button type="button" class="rv-link" :aria-expanded="details" aria-controls="rv-curve-details" @click="details = !details">
-          详情 <ChevronDown :size="14" aria-hidden="true" />
+          详情 <ChevronDown :size="14" class="fold-chevron" aria-hidden="true" />
         </button>
       </header>
       <div v-if="curve.length" class="rv-curve-plot">
         <ReviewChart :option="forgetting" label="复习后随时间变化的估计记忆保持率" />
       </div>
       <p v-else class="rv-muted rv-record-empty">暂无曲线数据。</p>
-      <p v-if="details" id="rv-curve-details" class="rv-curve-details">曲线是保持率的参考估计。对卡片评分后，系统会按 1、3 或 7 天安排下次复习。</p>
+      <div id="rv-curve-details" class="animated-fold" :data-open="details" :inert="!details">
+        <div class="animated-fold-inner"><p class="rv-curve-details">曲线是保持率的参考估计。对卡片评分后，系统会按 1、3 或 7 天安排下次复习。</p></div>
+      </div>
     </section>
 
     <section class="rv-panel rv-mastery" aria-labelledby="rv-mastery-title">
@@ -48,7 +52,7 @@ const todaysTotal = computed(() => reviewed.value + due.value)
           <div class="rv-donut-center"><strong>{{ percent }}%</strong><span>已掌握</span></div>
         </div>
         <dl class="rv-mastery-legend">
-          <div v-for="key in masteryStates" :key="key" :data-mastery="key" :style="{ '--mastery-color': masteryInfo[key].color }">
+          <div v-for="key in masteryStates" :key="key" :data-mastery="key" :style="{ '--mastery-color': colors[masteryInfo[key].color] }">
             <dt>{{ masteryInfo[key].label }}</dt><dd>{{ counts[key] }} 张</dd>
           </div>
         </dl>

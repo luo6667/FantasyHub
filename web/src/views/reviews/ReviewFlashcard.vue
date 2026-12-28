@@ -10,6 +10,7 @@ defineProps<{
   flipped: boolean
   busy: boolean
   loading: boolean
+  pressedRating?: ReviewRating
 }>()
 
 defineEmits<{
@@ -40,7 +41,7 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
       ref="face"
       type="button"
       class="rv-card-face"
-      aria-controls="review-card-answer"
+      :aria-controls="'review-card-answer-' + card.id"
       :aria-expanded="flipped"
       :aria-label="(flipped ? '收起答案，' : '翻看答案，') + card.question"
       @click="$emit('flip')"
@@ -57,7 +58,8 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
         {{ flipped ? '收起答案' : '翻看答案' }} <kbd>空格</kbd>
       </span>
     </button>
-    <section v-show="flipped" id="review-card-answer" class="rv-card-answer" aria-label="参考答案">
+    <section :id="'review-card-answer-' + card.id" class="animated-fold" :data-open="flipped" :inert="!flipped" aria-label="参考答案">
+      <div class="animated-fold-inner"><div class="rv-card-answer">
       <p>{{ card.answer }}</p>
       <div>
         <button v-if="card.chunk_id" type="button" class="rv-link" @click="$emit('source')">
@@ -65,6 +67,7 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
         </button>
         <span><Eye :size="15" aria-hidden="true" /> 已看过答案</span>
       </div>
+      </div></div>
     </section>
   </article>
 
@@ -74,6 +77,7 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
       :key="rating.value"
       :data-rating="rating.value"
       class="rv-rating"
+      :data-key-pressed="pressedRating === rating.value"
       type="button"
       :disabled="!flipped || busy || loading"
       @click="$emit('rate', rating.value)"

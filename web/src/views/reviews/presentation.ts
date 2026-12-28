@@ -6,11 +6,11 @@ export const reviewFilters = ['all', 'due', 'learning', 'mastered'] as const
 export const filterLabels: Record<ReviewFilter, string> = { all: '全部', due: '待复习', learning: '学习中', mastered: '已掌握' }
 
 export const masteryStates = ['mastered', 'learning', 'fading', 'new'] as const
-export const masteryInfo: Record<MasteryState, { label: string; color: string }> = {
-  mastered: { label: '已掌握', color: '#67834f' },
-  learning: { label: '学习中', color: '#c77c40' },
-  fading: { label: '即将遗忘', color: '#dda444' },
-  new: { label: '新卡片', color: '#e0c598' },
+export const masteryInfo: Record<MasteryState, { label: string; color: 'success' | 'accent' | 'warning' | 'muted' }> = {
+  mastered: { label: '已掌握', color: 'success' },
+  learning: { label: '学习中', color: 'accent' },
+  fading: { label: '即将遗忘', color: 'warning' },
+  new: { label: '新卡片', color: 'muted' },
 }
 
 export const ratings = [
