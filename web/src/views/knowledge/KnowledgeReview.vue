@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { AlertTriangle, ArrowRight, CircleCheck, LoaderCircle, Star } from '@lucide/vue'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import ChartLoading from '../../components/ChartLoading.vue'
-import { useTheme } from '../../composables/useTheme'
+import { computed, ref, watch } from 'vue'
+import { AsyncChart as KnowledgeChart } from '../../components/asyncChart'
+import { chartTooltip, useChartColors } from '../../composables/useChartColors'
 import type { Citation, ConversationMessage, KnowledgeStats, ReviewAction } from '../../types/knowledge'
 import DocumentMark from '../../components/DocumentMark.vue'
 import { citationLocation, sourceType } from './presentation'
 
-const KnowledgeChart = defineAsyncComponent({ loader: () => import('../../components/WorkbenchChart.vue'), loadingComponent: ChartLoading })
-
-const { theme } = useTheme()
-const chartAccent = computed(() => theme.value === 'dark' ? '#ff865c' : '#a74724')
+const colors = useChartColors()
 const props = defineProps<{
   answer?: ConversationMessage
   messages: ConversationMessage[]
@@ -57,8 +54,8 @@ const scoreOption = computed(() => ({
   series: [{
     type: 'gauge',
     startAngle: 220, endAngle: -40, min: 0, max: 100, radius: '97%', center: ['50%', '54%'],
-    axisLine: { lineStyle: { width: 8, color: [[1, theme.value === 'dark' ? '#343438' : '#e3e0da']] } },
-    progress: { show: true, width: 8, roundCap: true, itemStyle: { color: chartAccent.value } },
+    axisLine: { lineStyle: { width: 8, color: [[1, colors.value.grid]] } },
+    progress: { show: true, width: 8, roundCap: true, itemStyle: { color: colors.value.accent } },
     pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
     title: { show: false }, detail: { show: false }, data: [{ value: displayedScore.value }],
   }],
@@ -72,17 +69,17 @@ const average = computed(() => timings.value.length
 const trend = computed(() => ({
   animation: false,
   grid: { left: 4, right: 4, top: 7, bottom: 17 },
-  tooltip: { trigger: 'axis', valueFormatter: (value: unknown) => String(value) + ' ms' },
+  tooltip: { ...chartTooltip(colors.value), trigger: 'axis', valueFormatter: (value: unknown) => String(value) + ' ms' },
   xAxis: {
     type: 'category', boundaryGap: false,
     data: timings.value.slice(-5).map((_, index, points) => '第 ' + (timings.value.length - points.length + index + 1) + ' 次'),
-    axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: theme.value === 'dark' ? '#aaa9ad' : '#68655f', fontSize: 10 },
+    axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: colors.value.muted, fontSize: 10 },
   },
   yAxis: { type: 'value', show: false, min: 0 },
   series: [{
-    type: 'line', data: timings.value.slice(-5), smooth: 0.32, symbolSize: 5, itemStyle: { color: chartAccent.value },
-    lineStyle: { width: 1.5, color: chartAccent.value },
-    areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: chartAccent.value + '44' }, { offset: 1, color: chartAccent.value + '0a' }] } },
+    type: 'line', data: timings.value.slice(-5), smooth: 0.32, symbolSize: 5, itemStyle: { color: colors.value.accent },
+    lineStyle: { width: 1.5, color: colors.value.accent },
+    areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: colors.value.accentSoft }, { offset: 1, color: colors.value.accent + '0a' }] } },
   }],
 }))
 </script>

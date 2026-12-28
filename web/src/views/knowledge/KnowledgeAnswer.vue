@@ -37,31 +37,12 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
         </header>
         <p v-if="sources" class="kb-answer-sources"><Link :size="13" aria-hidden="true" /> 已引用 {{ sources }} 篇文档</p>
 
-        <div v-if="message.citations.length && !message.content" class="kb-citations kb-citations-early">
-          <p><Link :size="14" aria-hidden="true" /> 引用来源 {{ message.citations.length }}</p>
-          <button
-            v-for="citation in message.citations"
-            :key="citation.num"
-            class="kb-citation"
-            :data-related="related === citation.num"
-            @mouseenter="related = citation.num"
-            @mouseleave="related = undefined"
-            @focus="related = citation.num"
-            @blur="related = undefined"
-            type="button"
-            @click="$emit('cite', citation)"
-          >
-            <DocumentMark :kind="sourceType(citation.doc_title)" />
-            <span class="kb-citation-title">{{ citation.doc_title }}</span>
-          </button>
-        </div>
-
         <p v-if="streaming && !message.content" class="kb-stream-status" role="status">
           {{ message.citations.length ? '已找到引用，正在生成回答…' : '正在检索文档…' }}
         </p>
 
         <AnswerContent v-if="message.content" :content="message.content" :citations="message.citations" :related="related" @highlight="related = $event" @cite="$emit('cite', $event)" />
-        <div v-if="message.citations.length && message.content" class="kb-citations">
+        <div v-if="message.citations.length" class="kb-citations" :class="{ 'kb-citations-early': !message.content }">
           <p><Link :size="14" aria-hidden="true" /> 引用来源 {{ message.citations.length }}</p>
           <button
             v-for="citation in message.citations"
@@ -76,13 +57,14 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
             :aria-label="`定位原文 ${citation.doc_title}`"
             @click="$emit('cite', citation)"
           >
-            <span class="kb-citation-top">
+            <DocumentMark v-if="!message.content" :kind="sourceType(citation.doc_title)" />
+            <span v-else class="kb-citation-top">
               <DocumentMark :kind="sourceType(citation.doc_title)" />
               <ExternalLink :size="14" aria-hidden="true" />
             </span>
-            <span class="kb-citation-title">{{ citation.doc_title }}</span>
-            <span class="kb-citation-snippet">{{ citation.snippet }}</span>
-            <span class="kb-citation-location">{{ citationLocation(citation) }}</span>
+            <span class="kb-citation-title" :title="citation.doc_title">{{ citation.doc_title }}</span>
+            <span v-if="message.content" class="kb-citation-snippet">{{ citation.snippet }}</span>
+            <span v-if="message.content" class="kb-citation-location">{{ citationLocation(citation) }}</span>
           </button>
         </div>
       </div>
