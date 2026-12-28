@@ -2,6 +2,7 @@
 import { ArrowRight, ArrowUp, BookOpen, Copy, History, Share2, Square, SquarePen } from '@lucide/vue'
 import { nextTick, ref, watch } from 'vue'
 import type { Citation, ConversationMessage, Feedback } from '../../types/knowledge'
+import ModelSettings from './ModelSettings.vue'
 import KnowledgeAnswer from './KnowledgeAnswer.vue'
 import { clockTime } from './presentation'
 
@@ -75,6 +76,7 @@ defineExpose({ selectPrompt })
         <p>基于你的知识库 · 仅引用已导入文档</p>
       </div>
       <div class="kb-conversation-controls">
+        <ModelSettings />
         <button type="button" class="kb-button" :disabled="sending || loading" @click="$emit('newConversation')">
           <SquarePen :size="16" aria-hidden="true" /> 新建对话
         </button>

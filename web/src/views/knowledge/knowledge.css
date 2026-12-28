@@ -158,6 +158,7 @@
 
 .kb-conversation { display: flex; flex-direction: column; }
 .kb-conversation-header {
+  flex-wrap: wrap;
   flex: none;
   display: flex;
   gap: 0.7rem 1rem;

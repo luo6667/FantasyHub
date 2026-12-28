@@ -21,6 +21,7 @@ import (
 	"github.com/luo6667/fantasy-hub/server/internal/handler"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/notifier"
+	"github.com/luo6667/fantasy-hub/server/internal/profiles"
 	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 	"github.com/luo6667/fantasy-hub/server/internal/service"
 	"github.com/luo6667/fantasy-hub/server/internal/ws"
@@ -72,10 +73,22 @@ func run(check, enableWorkers bool) error {
 	var digest service.BookmarkDigester
 	var vectors ai.Vectorizer
 	var chat handler.ChatStreamer
+	var manager *profiles.Manager
 	if cfg.AI.Chat.APIKey != "" || enableWorkers {
 		clients, err := ai.NewClients(ctx, cfg.AI, nil)
 		if err != nil {
 			return err
+		}
+		if deps.pool != nil {
+			fallback := clients.Chat
+			if cfg.AI.Chat.APIKey == "" {
+				fallback = nil
+			}
+			manager, err = profiles.New(deps.pool, fallback)
+			if err != nil {
+				return err
+			}
+			clients.Chat = manager
 		}
 		adapter := ai.Structured{Model: clients.Chat}
 		structured, digest, vectors = adapter, adapter, clients.Vectors
@@ -116,10 +129,14 @@ func run(check, enableWorkers bool) error {
 		}
 		ledger = service.JobLedger{Runs: repositories.JobRuns, Reservations: deps.reservations, Now: time.Now, Changed: system.BroadcastSyncStatus}
 	}
+	options := []handler.WorkspaceOption{handler.WithKnowledge(knowledge, chat), handler.WithDashboard(reports, prs, reviews)}
+	if manager != nil {
+		options = append(options, manager.Routes)
+	}
 	server := &http.Server{
 		Addr: cfg.Server.Address(),
 		Handler: handler.NewWorkspaceRouter(cfg.Server.CORSOrigins, bookmarks, system, hub,
-			handler.WithKnowledge(knowledge, chat), handler.WithDashboard(reports, prs, reviews)),
+			options...),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}

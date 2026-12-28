@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 )
 
 type dependencies struct {
+	pool         *sql.DB
 	repositories *repo.Repositories
 	reservations repo.Reservations
 	retriever    ai.HybridRetriever
@@ -53,7 +55,7 @@ func buildDependencies(ctx context.Context, cfg config.Config, connected bool) (
 		return dependencies{}, err
 	}
 	return dependencies{
-		repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache},
+		pool: pool, repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache},
 		retriever: repo.PostgresKnowledgeRetriever{EmbeddingModel: cfg.AI.Embedding.Model, DB: db}, broker: broker, publisher: broker,
 		etags: scraper.RedisETagCache{Client: cache},
 		close: func() {
