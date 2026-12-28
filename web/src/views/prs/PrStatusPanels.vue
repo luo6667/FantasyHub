@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight } from '@lucide/vue'
 import { computed } from 'vue'
+import { useChartColors } from '../../composables/useChartColors'
 import type { PrOverview, PullRequest } from '../../types/prs'
 import { activityChart, ciChart, ciStatuses, PrChart } from './chartOptions'
 import { ciInfo, timeAgo } from './presentation'
@@ -8,13 +9,14 @@ import { ciInfo, timeAgo } from './presentation'
 const props = defineProps<{ overview: PrOverview }>()
 defineEmits<{ showFeedback: [item: PullRequest]; allFeedback: []; failedCi: [] }>()
 
+const colors = useChartColors()
 const distribution = computed(() => props.overview.ci_distribution)
 const total = computed(() => ciStatuses.reduce((sum, status) => sum + distribution.value[status], 0))
 const completed = computed(() => distribution.value.passed + distribution.value.failed)
-const pie = computed(() => ciChart(distribution.value))
+const pie = computed(() => ciChart(distribution.value, colors.value))
 const pieLabel = computed(() => 'CI 状态分布，' + ciStatuses.map((status) => ciInfo[status].label + ' ' + distribution.value[status] + ' 项').join('，'))
 const points = computed(() => [...props.overview.activity_trend].sort((left, right) => left.date.localeCompare(right.date)))
-const trend = computed(() => activityChart(points.value))
+const trend = computed(() => activityChart(points.value, colors.value))
 const opened = computed(() => points.value.reduce((sum, point) => sum + point.opened, 0))
 const merged = computed(() => points.value.reduce((sum, point) => sum + point.merged, 0))
 </script>
@@ -39,7 +41,7 @@ const merged = computed(() => points.value.reduce((sum, point) => sum + point.me
         </div>
 
         <ul class="pr-ci-legend">
-          <li v-for="status in ciStatuses.filter((value) => value !== 'unknown' || distribution[value] > 0)" :key="status" :style="{ '--status-color': ciInfo[status].color }">
+          <li v-for="status in ciStatuses.filter((value) => value !== 'unknown' || distribution[value] > 0)" :key="status" :style="{ '--status-color': colors[ciInfo[status].color] }">
             <span class="pr-legend-label"><span aria-hidden="true"></span>{{ ciInfo[status].label }}</span>
             <span class="pr-legend-track" aria-hidden="true">
               <span :style="{ width: (total ? 100 * distribution[status] / total : 0) + '%' }"></span>

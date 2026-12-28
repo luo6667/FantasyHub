@@ -11,11 +11,11 @@ export const filterLabels: Record<PrFilter, string> = {
 }
 
 export const ciInfo = {
-  passed: { label: '通过', icon: CircleCheck, color: '#d97d29' },
-  failed: { label: '失败', icon: CircleX, color: '#b6442f' },
-  pending: { label: '运行中', icon: Clock3, color: '#aa9684' },
-  unknown: { label: '无结果', icon: MinusCircle, color: '#e1c9a5' },
-} satisfies Record<CiStatus, { label: string; icon: typeof CircleCheck; color: string }>
+  passed: { label: '通过', icon: CircleCheck, color: 'success' },
+  failed: { label: '失败', icon: CircleX, color: 'danger' },
+  pending: { label: '运行中', icon: Clock3, color: 'warning' },
+  unknown: { label: '无结果', icon: MinusCircle, color: 'muted' },
+} as const satisfies Record<CiStatus, { label: string; icon: typeof CircleCheck; color: string }>
 
 const marks = new Map([
   ['langchain-ai/langgraph', langgraph],

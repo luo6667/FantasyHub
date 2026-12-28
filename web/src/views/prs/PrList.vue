@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FilterStrip from '../../components/FilterStrip.vue'
+import { vSegment } from '../../composables/segmentRail'
 import { ArrowLeft, ArrowUpRight, ChevronDown, GitFork, MessageSquare, Search } from '@lucide/vue'
 import { ElInput } from 'element-plus'
 import 'element-plus/es/components/input/style/css'
@@ -28,7 +30,8 @@ const items = computed(() => props.rows.map((pr) => ({
 <template>
   <section class="pr-panel pr-list" aria-label="Pull Request 列表" :aria-busy="loading">
     <header class="pr-list-heading">
-      <div class="pr-filters" role="group" aria-label="PR 状态筛选">
+      <FilterStrip>
+      <div v-segment class="pr-filters" role="group" aria-label="PR 状态筛选">
         <button
           v-for="value in prFilters"
           :key="value"
@@ -41,6 +44,7 @@ const items = computed(() => props.rows.map((pr) => ({
           <span v-if="counts">{{ counts[value] }}</span>
         </button>
       </div>
+      </FilterStrip>
       <div class="pr-list-tools">
         <ElInput
           v-model="query"
@@ -64,7 +68,7 @@ const items = computed(() => props.rows.map((pr) => ({
     <p v-if="error" class="pr-inline-error" role="alert">
       <span>{{ error }}</span><button type="button" class="pr-action" @click="$emit('refresh')">重试</button>
     </p>
-    <p v-if="loading && !rows.length" class="pr-empty" role="status">正在加载 PR…</p>
+    <p v-if="loading && !rows.length" class="pr-empty loading-placeholder" role="status">正在加载 PR…</p>
     <div v-else-if="!rows.length && !error" class="pr-empty">
       <p>{{ query.trim() ? '没有符合搜索条件的 PR。' : filter === 'has_feedback' ? '没有待处理的反馈。' : '暂无符合条件的 PR。' }}</p>
       <button v-if="query.trim()" type="button" class="pr-link" @click="query = ''">清除搜索</button>
@@ -81,10 +85,10 @@ const items = computed(() => props.rows.map((pr) => ({
         </span>
         <div class="pr-row-details">
           <div class="pr-repo-line">
-            <span>{{ pr.repo_full_name.replace('/', ' / ') }}</span>
+            <span :title="pr.repo_full_name">{{ pr.repo_full_name.replace('/', ' / ') }}</span>
             <span class="pr-number">#{{ pr.pr_number }}</span>
           </div>
-          <h3><component :is="url ? 'a' : 'span'" :href="url" target="_blank" rel="noopener noreferrer">{{ pr.title }}</component></h3>
+          <h3 :title="pr.title"><component :is="url ? 'a' : 'span'" :href="url" target="_blank" rel="noopener noreferrer">{{ pr.title }}</component></h3>
           <div class="pr-details-line">
             <span class="pr-avatar" aria-hidden="true">{{ pr.author.charAt(0).toUpperCase() }}</span>
             <span>@{{ pr.author }}</span>
