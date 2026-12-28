@@ -63,7 +63,8 @@ html {
   transition: transform var(--motion-duration) var(--motion-ease), width var(--motion-duration) var(--motion-ease),
     height var(--motion-duration) var(--motion-ease);
 }
-.primary-nav.segment-rail { --segment-radius: .33rem; }
+.segment-rail[data-resizing]::before { transition: none; }
+.primary-nav.segment-rail::before { box-shadow: var(--shadow-xs); }
 .segment-rail[data-segment-ready] > :is(button[aria-pressed="true"], .router-link-active) {
   background: transparent;
   border-color: transparent;

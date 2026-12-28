@@ -63,17 +63,14 @@ onUnmounted(() => {
 <template>
   <header class="site-header" :data-scrolled="scrolled">
     <RouterLink to="/" class="brand" aria-label="Fantasy Hub 首页">
-      <img :src="brandMark" alt="" class="brand-mark" width="50" height="50" />
-      <span class="brand-text">
-        <span class="brand-name">Fantasy Hub</span>
-        <span class="brand-subtitle">个人知识工作台</span>
-      </span>
+      <img :src="brandMark" alt="" class="brand-mark" width="32" height="32" />
+      <span class="brand-name">Fantasy Hub</span>
     </RouterLink>
 
     <nav v-segment class="primary-nav" aria-label="主导航">
-      <RouterLink v-for="page in pages" :key="page.name" :to="page.path" class="nav-link">
+      <RouterLink v-for="page in pages" :key="page.name" :to="page.path" class="nav-link" :title="page.label" :aria-label="page.label">
         <component :is="page.icon" :size="21" aria-hidden="true" />
-        <span>{{ page.label }}</span>
+        <span class="nav-label">{{ page.label }}</span>
         <span v-if="page.name === 'prs' && workbench.prCount" class="nav-badge" role="img" :aria-label="workbench.prCount + ' 条待处理 PR 反馈'">{{ Math.min(workbench.prCount, 99) }}</span>
         <span v-if="page.name === 'reviews' && workbench.dueCount" class="nav-dot" role="img" :aria-label="workbench.dueCount + ' 张待复习卡片'"></span>
       </RouterLink>
@@ -81,17 +78,17 @@ onUnmounted(() => {
 
     <div class="header-tools">
       <div class="sync-details">
-      <button type="button" class="sync-pill" aria-label="刷新同步状态" aria-describedby="sync-status-details" :data-state="workbench.syncUnavailable ? 'error' : workbench.sync?.state" :title="['刷新同步状态', syncText, workbench.sync?.last_synced_human].filter(Boolean).join(' · ')" @click="workbench.refreshSync">
-        <component :is="syncIcon" :size="17" aria-hidden="true" />
-        <span role="status">{{ syncText }}</span>
-        <span v-if="workbench.sync?.last_synced_human" class="sync-time">· {{ workbench.sync.last_synced_human }}</span>
-      </button>
-      <div id="sync-status-details" class="sync-popover" role="tooltip">
-        <strong>{{ syncText }}</strong>
-        <span v-if="workbench.sync?.last_synced_human">上次同步 · {{ workbench.sync.last_synced_human }}</span>
-        <span>{{ workbench.prCount }} 条待处理 PR · {{ workbench.dueCount }} 张待复习</span>
-        <span>点击同步状态可刷新</span>
-      </div>
+        <button type="button" class="sync-pill" aria-label="刷新同步状态" aria-describedby="sync-status-details" :data-state="workbench.syncUnavailable ? 'error' : workbench.sync?.state" :title="['刷新同步状态', syncText, workbench.sync?.last_synced_human].filter(Boolean).join(' · ')" @click="workbench.refreshSync">
+          <component :is="syncIcon" :size="17" aria-hidden="true" />
+          <span role="status">{{ syncText }}</span>
+          <span v-if="workbench.sync?.last_synced_human" class="sync-time">· {{ workbench.sync.last_synced_human }}</span>
+        </button>
+        <div id="sync-status-details" class="sync-popover" role="tooltip">
+          <strong>{{ syncText }}</strong>
+          <span v-if="workbench.sync?.last_synced_human">上次同步 · {{ workbench.sync.last_synced_human }}</span>
+          <span>{{ workbench.prCount }} 条待处理 PR · {{ workbench.dueCount }} 张待复习</span>
+          <span>点击同步状态可刷新</span>
+        </div>
       </div>
 
       <button type="button" class="global-search" aria-label="打开全局搜索" aria-haspopup="dialog" @click="showSearch">
@@ -101,8 +98,10 @@ onUnmounted(() => {
       </button>
 
       <button type="button" class="theme-toggle" aria-label="深色主题" :aria-pressed="theme === 'dark'" :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
-        <Sun v-if="theme === 'light'" key="sun" :size="17" aria-hidden="true" />
-        <Moon v-else key="moon" :size="17" aria-hidden="true" />
+        <span class="theme-thumb">
+          <Sun :size="14" aria-hidden="true" />
+          <Moon :size="14" aria-hidden="true" />
+        </span>
       </button>
       <button type="button" class="notifications" :aria-label="workbench.unread ? '工作台提醒，' + workbench.unread + ' 条未读' : '工作台提醒'" aria-haspopup="dialog" @click="showAlerts">
         <Bell :size="22" aria-hidden="true" />
@@ -125,27 +124,29 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--header-gap);
   min-height: var(--header-height);
   padding: 0.55rem var(--page-gutter);
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-paper);
+  border-bottom: 1px solid transparent;
+  background: var(--color-canvas);
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 .brand, .header-tools, .primary-nav, .nav-link, .sync-pill, .global-search {
   display: flex;
   align-items: center;
 }
 .brand { gap: 0.55rem; justify-self: start; }
-.brand-mark { width: 2.15rem; height: auto; border-radius: var(--radius-control); }
-.brand-text { display: grid; line-height: 1.2; }
+.brand-mark { width: 2rem; height: auto; border-radius: var(--radius-control); }
 .brand-name { font-weight: 720; white-space: nowrap; }
-.brand-subtitle { color: var(--color-muted); font-size: 0.66rem; }
 .primary-nav {
+  --segment-fill: var(--color-paper);
+  --segment-border: var(--color-line);
+  overflow: clip;
   gap: 0.1rem;
   padding: 0.18rem;
   background: var(--color-wash);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
 }
 .nav-link {
   position: relative;
@@ -154,14 +155,16 @@ onUnmounted(() => {
   min-height: 2rem;
   padding-inline: 0.53rem;
   border: 1px solid transparent;
-  border-radius: 0.33rem;
+  border-radius: var(--radius-pill);
   color: var(--color-muted);
   font-size: 0.81rem;
   white-space: nowrap;
 }
 .nav-link svg { width: 0.9rem; height: 0.9rem; }
 .nav-link:hover, .router-link-active { color: var(--color-ink); background: var(--color-paper); }
-.nav-link.router-link-active { border-color: var(--color-line-strong); font-weight: 650; }
+.nav-link.router-link-active { font-weight: 650; }
+.nav-link.router-link-active svg { color: var(--color-accent); }
+.nav-link:focus-visible { outline-offset: -2px; }
 .nav-badge, .nav-dot, .bell-badge {
   position: absolute;
   top: 0;
@@ -172,7 +175,7 @@ onUnmounted(() => {
   padding-inline: 0.12rem;
   place-items: center;
   border-radius: var(--radius-pill);
-  background: var(--color-accent);
+  background: var(--color-accent-text);
   color: var(--color-paper);
   font-size: 0.51rem;
   line-height: 1;
@@ -190,13 +193,13 @@ onUnmounted(() => {
   min-height: 2rem;
   padding: 0.24rem 0.5rem;
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-control);
-  background: var(--color-canvas);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper);
   color: var(--color-muted);
   font-size: 0.77rem;
   white-space: nowrap;
 }
-kbd { font: inherit; padding-inline: 0.22rem; background: var(--color-wash); border-radius: 0.2rem; }
+kbd { font-family: var(--font-mono); padding-inline: 0.22rem; background: var(--color-wash); border-radius: 0.2rem; }
 .notifications, .theme-toggle {
   position: relative;
   display: grid;
@@ -219,22 +222,59 @@ kbd { font: inherit; padding-inline: 0.22rem; background: var(--color-wash); bor
 @media (width < 72rem) {
   .global-search > span, .global-search > kbd { display: none; }
 }
-@media (width < 56rem) {
-  .site-header { grid-template-columns: minmax(0, 1fr) auto; }
-  .primary-nav { grid-row: 2; grid-column: 1 / -1; }
-  .nav-link { flex: 1 0 auto; }
-}
-@media (width < 34rem) {
-  .brand-subtitle, .profile, .sync-pill span, .nav-link svg { display: none; }
-  .nav-link { padding-inline: 0.25rem; font-size: 0.75rem; }
-  .brand-mark { width: 1.7rem; }
-  .brand-name { font-size: 0.92rem; }
-}
- .site-header[data-scrolled="true"] {
-  background: color-mix(in srgb, var(--color-paper) 86%, transparent);
+.site-header[data-scrolled="true"] {
+  border-color: var(--color-line);
+  background: rgb(247 246 243 / 85%);
   backdrop-filter: blur(12px);
 }
-.site-header { transition: background-color 180ms ease; }
+:is(html.dark) .site-header[data-scrolled="true"] { background: rgb(10 10 11 / 82%); }
+.theme-toggle {
+  display: flex;
+  width: 2.75rem;
+  height: 1.625rem;
+  padding: 2px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-wash);
+}
+.theme-thumb {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--color-paper);
+  color: var(--color-accent);
+  border-radius: 50%;
+  box-shadow: var(--shadow-xs);
+  transition: transform var(--duration-base) var(--ease-spring);
+}
+.theme-thumb svg {
+  grid-area: 1 / 1;
+  transition: transform var(--duration-base) var(--ease-spring), opacity var(--duration-fast);
+}
+.theme-toggle[aria-pressed="true"] .theme-thumb { transform: translateX(1.125rem); }
+.theme-toggle[aria-pressed="false"] svg:last-child,
+.theme-toggle[aria-pressed="true"] svg:first-child { transform: rotate(180deg) scale(.4); opacity: 0; }
+@media (width < 60rem) {
+  .sync-pill span, .profile { display: none; }
+  .nav-link { padding-inline: .35rem; }
+}
+@media (width < 50rem) {
+  .nav-label { display: none; }
+  .nav-link { width: 2.25rem; }
+  .nav-link svg { width: 1.05rem; height: 1.05rem; }
+}
+@media (width < 37rem) {
+  .brand-name { display: none; }
+  .site-header { grid-template-columns: auto 1fr auto; padding-inline: .5rem; gap: .25rem; }
+  .brand-mark { width: 1.75rem; }
+  .primary-nav { justify-self: center; min-width: 0; max-width: 100%; }
+  .nav-link { min-width: 0; width: clamp(1.5rem, 8.6vw, 2.25rem); padding: 0; }
+  .header-tools { gap: .125rem; }
+  .global-search, .notifications, .sync-pill { justify-content: center; width: 1.6rem; min-height: 2rem; padding: 0; border: 0; background: transparent; }
+  .sync-pill svg { width: 1rem; height: 1rem; }
+  .notifications svg { width: 1.1rem; }
+}
 .sync-details { position: relative; }
 .sync-popover {
   position: absolute; z-index: 2; inset: 100% 0 auto auto; width: max-content;
@@ -245,7 +285,4 @@ kbd { font: inherit; padding-inline: 0.22rem; background: var(--color-wash); bor
 .sync-popover strong { color: var(--color-ink); }
 .sync-details:hover .sync-popover, .sync-details:focus-within .sync-popover { display: grid; }
 .sync-pill[data-state="syncing"] svg { animation: workbench-pulse 1.3s ease-in-out infinite alternate; }
-.theme-toggle svg { animation: theme-icon-in 220ms ease-out both; }
-@keyframes theme-icon-in { from { transform: rotate(-110deg) scale(.65); } }
-.primary-nav { --segment-fill: var(--color-paper); --segment-border: var(--color-line-strong); }
 </style>

@@ -15,12 +15,18 @@ export const vSegment: ObjectDirective<HTMLElement> = {
     }
 
     rail.classList.add('segment-rail')
-    const size = new ResizeObserver(measure)
+    let frame = 0
+    const size = new ResizeObserver(() => {
+      rail.setAttribute('data-resizing', '')
+      measure()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => rail.removeAttribute('data-resizing'))
+    })
     size.observe(rail)
     const current = new MutationObserver(measure)
     current.observe(rail, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'class'] })
     measure()
-    cleanups.set(rail, () => { size.disconnect(); current.disconnect() })
+    cleanups.set(rail, () => { cancelAnimationFrame(frame); size.disconnect(); current.disconnect() })
   },
   unmounted(rail) { cleanups.get(rail)?.(); cleanups.delete(rail) },
 }
