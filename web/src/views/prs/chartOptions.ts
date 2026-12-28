@@ -35,7 +35,9 @@ export function activityChart(points: PrOverview['activity_trend'], colors: Char
     return { ...cumulative }
   })
   const draw = (name: string, key: keyof typeof cumulative, color: string) => ({
-    name, type: 'line', data: series.map((point) => point[key]), smooth: 0.18, showSymbol: false,
+    name, type: 'line',
+    tooltip: { valueFormatter: (value: unknown, index: number) => '当日 +' + points[index][key] + '，累计 ' + value },
+    data: series.map((point) => point[key]), smooth: 0.18, showSymbol: false,
     itemStyle: { color },
     lineStyle: { color, width: 1.6 },
     areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [
