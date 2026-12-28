@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ArrowRight, ArrowUp, BookOpen, Copy, History, Share2, Square, SquarePen } from '@lucide/vue'
+import { ArrowDown, ArrowRight, ArrowUp, BookOpen, History, Share2, Square, SquarePen } from '@lucide/vue'
 import { nextTick, ref, watch } from 'vue'
 import type { Citation, ConversationMessage, Feedback } from '../../types/knowledge'
+import CopyFeedback from "../../components/CopyFeedback.vue"
 import ModelSettings from './ModelSettings.vue'
 import KnowledgeAnswer from './KnowledgeAnswer.vue'
 import { clockTime } from './presentation'
@@ -27,7 +28,6 @@ const emit = defineEmits<{
   cite: [citation: Citation]
   feedback: [message: ConversationMessage, value: Feedback]
   save: [message: ConversationMessage]
-  copy: [text: string]
   send: []
   stop: []
   clearScope: []
@@ -37,6 +37,16 @@ const emit = defineEmits<{
 const prompt = defineModel<string>('prompt', { required: true })
 const scroll = ref<HTMLDivElement>()
 const composer = ref<HTMLTextAreaElement>()
+const awayFromEnd = ref(false)
+function updateScroll() {
+  const pane = scroll.value
+  if (pane) awayFromEnd.value = pane.scrollHeight - pane.scrollTop - pane.clientHeight > 115
+}
+function scrollToEnd() {
+  const pane = scroll.value
+  if (pane) pane.scrollTop = pane.scrollHeight
+  updateScroll()
+}
 const suggestions = [
   '如何搭建标准评估集？',
   'Recall@K 和 NDCG 有什么区别？',
@@ -75,6 +85,10 @@ defineExpose({ selectPrompt })
         <h1 id="page-title">智能问答</h1>
         <p>基于你的知识库 · 仅引用已导入文档</p>
       </div>
+      <nav class="kb-narrow-links" aria-label="工作台面板">
+        <a class="kb-button" href="#kb-sources-title">知识来源</a>
+        <a class="kb-button" href="#kb-review-title">评审卡片</a>
+      </nav>
       <div class="kb-conversation-controls">
         <ModelSettings />
         <button type="button" class="kb-button" :disabled="sending || loading" @click="$emit('newConversation')">
@@ -89,8 +103,8 @@ defineExpose({ selectPrompt })
       </div>
     </header>
 
-    <div ref="scroll" class="kb-transcript" :aria-label="activeTitle || '当前对话'">
-      <p v-if="loading && !messages.length" class="kb-conversation-empty" role="status">正在加载对话…</p>
+    <div ref="scroll" class="kb-transcript" @scroll.passive="updateScroll" :aria-label="activeTitle || '当前对话'">
+      <p v-if="loading && !messages.length" class="kb-conversation-empty loading-placeholder" role="status">正在加载对话…</p>
       <div v-else-if="!messages.length" class="kb-conversation-empty">
         <BookOpen :size="24" aria-hidden="true" />
         <h2>从知识来源开始提问</h2>
@@ -102,9 +116,7 @@ defineExpose({ selectPrompt })
           <p>{{ message.content }}</p>
           <div>
             <time :datetime="message.created_at">{{ clockTime(message.created_at) }}</time>
-            <button type="button" class="kb-icon" aria-label="复制提问" title="复制提问" @click="$emit('copy', message.content)">
-              <Copy :size="14" aria-hidden="true" />
-            </button>
+            <CopyFeedback class="kb-icon" :value="message.content" label="复制提问" icon-only />
           </div>
         </article>
         <KnowledgeAnswer
@@ -116,14 +128,14 @@ defineExpose({ selectPrompt })
           @cite="$emit('cite', $event)"
           @feedback="$emit('feedback', message, $event)"
           @save="$emit('save', message)"
-          @copy="$emit('copy', $event)"
           @share="$emit('share')"
         />
       </template>
     </div>
 
     <div class="kb-composer-area">
-      <div class="kb-suggested" role="group" aria-label="你可能还想问">
+      <button v-if="awayFromEnd && messages.length" type="button" class="kb-button kb-return" @click="scrollToEnd"><ArrowDown :size="14" />回到底部</button>
+      <div v-show="!prompt.trim()" class="kb-suggested" role="group" aria-label="你可能还想问">
         <span>你可能还想问</span>
         <button v-for="question in suggestions" :key="question" type="button" :disabled="sending" @click="selectPrompt(question)">
           {{ question }} <ArrowRight :size="13" aria-hidden="true" />

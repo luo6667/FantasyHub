@@ -11,12 +11,13 @@ import { explain, isWebUrl, sourceNames, sourceTypes } from './presentation'
 
 const props = defineProps<{
   initial: SourceType
+  initialFile?: File
   tags?: KnowledgeTag[]
   createTag?: (name: string) => Promise<KnowledgeTag>
 }>()
 const emit = defineEmits<{ close: []; imported: [title: string] }>()
 const kind = ref<SourceType>(props.initial)
-const file = shallowRef<File>()
+const file = shallowRef(props.initialFile)
 const url = ref('')
 const title = ref('')
 const busy = ref(false)

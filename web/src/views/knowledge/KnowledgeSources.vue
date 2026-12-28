@@ -8,7 +8,7 @@ import 'element-plus/es/components/dropdown-menu/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { request } from '../../api'
 import { useMock } from '../../api/config'
 import { queryText } from '../../router/query'
@@ -27,6 +27,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ toggle: [id: string]; selectMany: [ids: string[], checked: boolean]; refresh: [] }>()
 const route = useRoute()
+const router = useRouter()
 const query = ref(queryText(route.query.q))
 const type = ref<SourceType | 'all'>('all')
 const category = ref<KnowledgeCategory | 'all'>('all')
@@ -40,6 +41,31 @@ const categoryIcons = {
 }
 const categoryLabel = computed(() => category.value === 'all' ? '全部文档' : knowledgeCategories[category.value])
 const importKind = ref<SourceType>()
+const droppedFile = shallowRef<File>()
+const dropDepth = ref(0)
+function enterDrop(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  dropDepth.value += 1
+}
+function hoverDrop(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'copy'
+}
+function leaveDrop() { dropDepth.value = Math.max(0, dropDepth.value - 1) }
+function dropDocument(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  dropDepth.value = 0
+  const file = event.dataTransfer.files[0]
+  if (importKind.value || !file) return
+  const kind = /\.pdf$/i.test(file.name) ? 'pdf' : /\.(md|markdown)$/i.test(file.name) ? 'markdown' : undefined
+  if (!kind) { ElMessage.warning('请选择 PDF 或 Markdown 文档。'); return }
+  droppedFile.value = file
+  importKind.value = kind
+}
+watch(importKind, (kind) => { if (!kind) droppedFile.value = undefined })
 const deletion = shallowRef<KnowledgeDocument>()
 const working = ref('')
 const deleteError = ref('')
@@ -121,6 +147,12 @@ async function saveDocumentTags() {
   }
 }
 
+watch(() => route.query.action, (action) => {
+  if (route.name !== 'knowledge' || action !== 'import') return
+  importKind.value = 'markdown'
+  void router.replace({ query: { ...route.query, action: undefined } })
+}, { immediate: true })
+
 function imported(title: string) {
   importKind.value = undefined
   query.value = ''
@@ -179,7 +211,8 @@ async function remove() {
 </script>
 
 <template>
-  <aside class="kb-sources" aria-labelledby="kb-sources-title">
+  <aside class="kb-sources" aria-labelledby="kb-sources-title" @dragenter="enterDrop" @dragover="hoverDrop" @dragleave="leaveDrop" @drop="dropDocument">
+    <div v-if="dropDepth" class="kb-drop-overlay" aria-hidden="true">松开鼠标以导入 PDF 或 Markdown</div>
     <div class="kb-sources-controls">
       <div class="kb-section-heading">
         <h2 id="kb-sources-title">知识来源</h2>
@@ -250,7 +283,7 @@ async function remove() {
       <div v-if="error" class="kb-error" role="alert">
         {{ error }} <button type="button" class="kb-plain" @click="emit('refresh')">重试</button>
       </div>
-      <p v-else-if="loading && !documents.length" class="kb-muted" role="status">正在加载文档…</p>
+      <p v-else-if="loading && !documents.length" class="kb-muted loading-placeholder" role="status">正在加载文档…</p>
       <p v-else-if="!visible.length" class="kb-muted kb-doc-empty">{{ documents.length ? '没有匹配的文档' : '导入文档后即可提问' }}</p>
       <ul v-if="visible.length">
         <li v-for="document in visible" :key="document.id" class="kb-doc" :data-selected="selected.includes(document.id)" :data-result="document.id === queryText(route.query.focus) || undefined">
@@ -298,7 +331,7 @@ async function remove() {
       <progress :value="progress" max="100" aria-label="文档索引完成比例">{{ progress }}%</progress>
     </div>
 
-    <KnowledgeImport v-if="importKind" :initial="importKind" :tags="useMock ? tags : undefined"
+    <KnowledgeImport v-if="importKind" :initial="importKind" :initial-file="droppedFile" :tags="useMock ? tags : undefined"
       :create-tag="useMock ? saveTag : undefined" @close="importKind = undefined" @imported="imported" />
     <KnowledgeTagManager v-if="managingTags" :tags="tags" :documents="documents" :save-tag="saveTag" :remove-tag="removeTag"
       @close="managingTags = false" />

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Citation } from '../../types/knowledge'
+import CopyFeedback from "../../components/CopyFeedback.vue"
 import AnswerInline from './AnswerInline.vue'
 import { answerBlocks } from './answerText'
 
-const props = defineProps<{ content: string; citations: Citation[] }>()
-const emit = defineEmits<{ cite: [citation: Citation] }>()
+const props = defineProps<{ content: string; citations: Citation[]; related?: number }>()
+const emit = defineEmits<{ cite: [citation: Citation]; highlight: [number: number | undefined] }>()
 const blocks = computed(() => answerBlocks(props.content))
 </script>
 
@@ -18,7 +19,7 @@ const blocks = computed(() => answerBlocks(props.content))
           <tbody>
             <tr v-for="(row, rowIndex) in block.rows" :key="rowIndex">
               <td v-for="(value, cell) in row" :key="cell">
-                <AnswerInline :text="value" :citations="citations" @cite="emit('cite', $event)" />
+                <AnswerInline :text="value" :citations="citations" :related="related" @highlight="emit('highlight', $event)" @cite="emit('cite', $event)" />
               </td>
             </tr>
           </tbody>
@@ -26,12 +27,15 @@ const blocks = computed(() => answerBlocks(props.content))
       </div>
       <component v-else-if="block.kind === 'list'" :is="block.ordered ? 'ol' : 'ul'">
         <li v-for="(row, rowIndex) in block.rows" :key="rowIndex">
-          <AnswerInline :text="row" :citations="citations" @cite="emit('cite', $event)" />
+          <AnswerInline :text="row" :citations="citations" :related="related" @highlight="emit('highlight', $event)" @cite="emit('cite', $event)" />
         </li>
       </component>
-      <pre v-else-if="block.kind === 'code'"><code>{{ block.text }}</code></pre>
+      <div v-else-if="block.kind === 'code'" class="kb-code-block">
+        <CopyFeedback class="kb-button" :value="block.text" label="复制代码" />
+        <pre><code>{{ block.text }}</code></pre>
+      </div>
       <component v-else :is="block.kind === 'heading' ? 'h3' : block.kind === 'quote' ? 'blockquote' : 'p'">
-        <AnswerInline :text="block.text" :citations="citations" @cite="emit('cite', $event)" />
+        <AnswerInline :text="block.text" :citations="citations" :related="related" @highlight="emit('highlight', $event)" @cite="emit('cite', $event)" />
       </component>
     </template>
   </div>

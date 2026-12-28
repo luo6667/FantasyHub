@@ -13,6 +13,7 @@ import type { Citation, Conversation, ConversationMessage, Feedback, ReviewActio
 import SourceExcerptDialog from '../../components/SourceExcerptDialog.vue'
 import KnowledgeConversation from './KnowledgeConversation.vue'
 import KnowledgeReview from './KnowledgeReview.vue'
+import CopyFeedback from "../../components/CopyFeedback.vue"
 import KnowledgeSources from './KnowledgeSources.vue'
 import { explain, isWebUrl } from './presentation'
 import { useKnowledgeChat } from './useKnowledgeChat'
@@ -82,15 +83,6 @@ async function openShare() {
   }
 }
 
-async function copy(value: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    ElMessage.success('已复制')
-  } catch {
-    ElMessage.warning('剪贴板不可用，请手动选择并复制文本。')
-  }
-}
-
 function select(item: Conversation) {
   historyOpen.value = false
   if (activeId.value !== item.id) void chat.select(item)
@@ -156,7 +148,6 @@ function review(action: ReviewAction) {
       @cite="citation = $event"
       @feedback="feedback"
       @save="save"
-      @copy="copy"
       @refresh="chat.reloadMessages"
     />
     <KnowledgeReview
@@ -196,7 +187,7 @@ function review(action: ReviewAction) {
         <p v-if="useMock" class="kb-muted">此链接可在生成它的浏览器中打开。</p>
         <div class="kb-dialog-actions">
           <a class="kb-button" :href="shareUrl" target="_blank" rel="noopener noreferrer">打开分享页</a>
-          <button type="button" class="kb-button kb-primary" @click="copy(shareUrl)">复制链接</button>
+          <CopyFeedback class="kb-button kb-primary" :value="shareUrl" label="复制链接" />
         </div>
       </div>
     </ElDialog>

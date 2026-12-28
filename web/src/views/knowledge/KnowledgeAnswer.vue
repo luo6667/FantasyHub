@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { BookmarkPlus, Copy, ExternalLink, Link, Share2, ThumbsDown, ThumbsUp } from '@lucide/vue'
-import { computed } from 'vue'
+import { BookmarkPlus, ExternalLink, Link, Share2, ThumbsDown, ThumbsUp } from '@lucide/vue'
+import { computed, ref } from 'vue'
 import brandMark from '../../assets/fantasy-hub-mark.png'
 import type { Citation, ConversationMessage, Feedback } from '../../types/knowledge'
+import CopyFeedback from "../../components/CopyFeedback.vue"
 import AnswerContent from './AnswerContent.vue'
 import DocumentMark from '../../components/DocumentMark.vue'
 import { citationLocation, clockTime, sourceType } from './presentation'
 
+const related = ref<number>()
 const props = defineProps<{
   message: ConversationMessage
   streaming?: boolean
@@ -17,7 +19,6 @@ const props = defineProps<{
 defineEmits<{
   cite: [citation: Citation]
   feedback: [value: Feedback]
-  copy: [text: string]
   save: []
   share: []
 }>()
@@ -42,6 +43,11 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
             v-for="citation in message.citations"
             :key="citation.num"
             class="kb-citation"
+            :data-related="related === citation.num"
+            @mouseenter="related = citation.num"
+            @mouseleave="related = undefined"
+            @focus="related = citation.num"
+            @blur="related = undefined"
             type="button"
             @click="$emit('cite', citation)"
           >
@@ -54,13 +60,18 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
           {{ message.citations.length ? '已找到引用，正在生成回答…' : '正在检索文档…' }}
         </p>
 
-        <AnswerContent v-if="message.content" :content="message.content" :citations="message.citations" @cite="$emit('cite', $event)" />
+        <AnswerContent v-if="message.content" :content="message.content" :citations="message.citations" :related="related" @highlight="related = $event" @cite="$emit('cite', $event)" />
         <div v-if="message.citations.length && message.content" class="kb-citations">
           <p><Link :size="14" aria-hidden="true" /> 引用来源 {{ message.citations.length }}</p>
           <button
             v-for="citation in message.citations"
             :key="citation.num"
             class="kb-citation"
+            :data-related="related === citation.num"
+            @mouseenter="related = citation.num"
+            @mouseleave="related = undefined"
+            @focus="related = citation.num"
+            @blur="related = undefined"
             type="button"
             :aria-label="`定位原文 ${citation.doc_title}`"
             @click="$emit('cite', citation)"
@@ -80,7 +91,7 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
         <div>
           <button type="button" class="kb-icon" aria-label="点赞" title="点赞" :disabled="busy" :aria-pressed="message.feedback === 'up'" @click="$emit('feedback', 'up')"><ThumbsUp :size="17" /></button>
           <button type="button" class="kb-icon" aria-label="点踩" title="点踩" :disabled="busy" :aria-pressed="message.feedback === 'down'" @click="$emit('feedback', 'down')"><ThumbsDown :size="17" /></button>
-          <button type="button" class="kb-icon" aria-label="复制回答" title="复制回答" @click="$emit('copy', message.content)"><Copy :size="17" /></button>
+          <CopyFeedback class="kb-icon" :value="message.content" label="复制回答" icon-only />
         </div>
         <div>
           <button type="button" class="kb-plain" @click="$emit('share')"><Share2 :size="16" aria-hidden="true" /> 分享</button>

@@ -62,7 +62,7 @@ onUnmounted(() => current?.abort())
 <style scoped>
 .kb-chunk { display: grid; gap: 0.56rem; }
 .kb-chunk h3 { color: var(--color-ink); font-size: 1rem; font-weight: 700; }
-.kb-chunk blockquote { padding: 0.6rem 0.68rem; border-left: 3px solid #a76039; background: #f6ebdc; color: var(--color-ink); line-height: 1.66; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kb-chunk blockquote { padding: 0.6rem 0.68rem; border-left: 3px solid var(--color-accent); background: var(--color-wash); color: var(--color-ink); line-height: 1.66; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kb-chunk-context, .excerpt-muted { color: var(--color-muted); font-size: 0.81rem; }
 .excerpt-error { color: var(--color-danger); font-size: 0.81rem; }
 .excerpt-error button { margin-left: 0.4rem; text-decoration: underline; }

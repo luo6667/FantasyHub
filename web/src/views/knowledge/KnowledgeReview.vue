@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { AlertTriangle, ArrowRight, CircleCheck, LoaderCircle, Star } from '@lucide/vue'
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import ChartLoading from '../../components/ChartLoading.vue'
+import { useTheme } from '../../composables/useTheme'
 import type { Citation, ConversationMessage, KnowledgeStats, ReviewAction } from '../../types/knowledge'
 import DocumentMark from '../../components/DocumentMark.vue'
 import { citationLocation, sourceType } from './presentation'
 
-const KnowledgeChart = defineAsyncComponent(() => import('../../components/WorkbenchChart.vue'))
+const KnowledgeChart = defineAsyncComponent({ loader: () => import('../../components/WorkbenchChart.vue'), loadingComponent: ChartLoading })
 
+const { theme } = useTheme()
+const chartAccent = computed(() => theme.value === 'dark' ? '#ff865c' : '#a74724')
 const props = defineProps<{
   answer?: ConversationMessage
   messages: ConversationMessage[]
@@ -32,15 +36,31 @@ const consistency = computed(() => result.value ? { pass: '通过', warning: '�
 const allVerified = computed(() => result.value && result.value.citation_total > 0 &&
   result.value.citation_verified === result.value.citation_total)
 
+const displayedScore = ref(0)
+watch(() => result.value?.score, (score, _prior, cleanup) => {
+  const target = score ?? 0
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { displayedScore.value = target; return }
+  const start = performance.now()
+  let frame = 0
+  function update(now: number) {
+    const progress = Math.min(1, (now - start) / 500)
+    displayedScore.value = Math.round(target * (1 - (1 - progress) ** 3))
+    if (progress < 1) frame = requestAnimationFrame(update)
+  }
+  displayedScore.value = 0
+  frame = requestAnimationFrame(update)
+  cleanup(() => cancelAnimationFrame(frame))
+}, { immediate: true })
+
 const scoreOption = computed(() => ({
   animation: false,
   series: [{
     type: 'gauge',
     startAngle: 220, endAngle: -40, min: 0, max: 100, radius: '97%', center: ['50%', '54%'],
-    axisLine: { lineStyle: { width: 8, color: [[1, '#e5d8c4']] } },
-    progress: { show: true, width: 8, roundCap: true, itemStyle: { color: '#7d956d' } },
+    axisLine: { lineStyle: { width: 8, color: [[1, theme.value === 'dark' ? '#343438' : '#e3e0da']] } },
+    progress: { show: true, width: 8, roundCap: true, itemStyle: { color: chartAccent.value } },
     pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
-    title: { show: false }, detail: { show: false }, data: [{ value: result.value?.score ?? 0 }],
+    title: { show: false }, detail: { show: false }, data: [{ value: displayedScore.value }],
   }],
 }))
 
@@ -56,13 +76,13 @@ const trend = computed(() => ({
   xAxis: {
     type: 'category', boundaryGap: false,
     data: timings.value.slice(-5).map((_, index, points) => '第 ' + (timings.value.length - points.length + index + 1) + ' 次'),
-    axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#655747', fontSize: 10 },
+    axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: theme.value === 'dark' ? '#aaa9ad' : '#68655f', fontSize: 10 },
   },
   yAxis: { type: 'value', show: false, min: 0 },
   series: [{
-    type: 'line', data: timings.value.slice(-5), smooth: 0.32, symbolSize: 5, itemStyle: { color: '#758d64' },
-    lineStyle: { width: 1.5, color: '#758d64' },
-    areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#95a982aa' }, { offset: 1, color: '#95a98220' }] } },
+    type: 'line', data: timings.value.slice(-5), smooth: 0.32, symbolSize: 5, itemStyle: { color: chartAccent.value },
+    lineStyle: { width: 1.5, color: chartAccent.value },
+    areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: chartAccent.value + '44' }, { offset: 1, color: chartAccent.value + '0a' }] } },
   }],
 }))
 </script>
@@ -89,7 +109,7 @@ const trend = computed(() => ({
         <div class="kb-score">
           <div class="kb-score-ring">
             <KnowledgeChart class="kb-gauge" :option="scoreOption" :label="'可信度 ' + result.score + ' 分，满分 100'" />
-            <div class="kb-score-number" aria-hidden="true"><strong>{{ result.score }}</strong><span>可信度</span></div>
+            <div class="kb-score-number" aria-hidden="true"><strong>{{ displayedScore }}</strong><span>可信度</span></div>
           </div>
           <div class="kb-score-copy">
             <div><h3>回答质量</h3><span class="kb-stars" aria-hidden="true">
