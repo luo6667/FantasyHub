@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useTheme } from '../../composables/useTheme'
+import { useChartColors } from '../../composables/useChartColors'
 import { ReportChart, sparklineOption } from './chartOptions'
 
-const props = defineProps<{ values: number[]; label: string; tone?: 'gold' | 'green'; periodStart?: string }>()
-const { theme } = useTheme()
-const chartOption = computed(() => sparklineOption(props.values, theme.value, props.tone === 'green', props.periodStart))
+const props = defineProps<{ values: number[]; label: string; tone?: 'gold' | 'green'; periods?: string[] }>()
+const colors = useChartColors()
+const chartOption = computed(() => sparklineOption(props.values, colors.value, props.tone === 'green', props.periods))
 </script>
 
 <template>

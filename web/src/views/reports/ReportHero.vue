@@ -2,11 +2,11 @@
 import { spotlightMove } from '../../composables/visualFeedback'
 import { ArrowRight, CalendarDays, GitPullRequest, Sparkles, Star } from '@lucide/vue'
 import { computed } from 'vue'
-import type { ReportMetrics, WeeklyReport } from '../../types/reports'
+import type { ReportIssue, ReportMetrics, WeeklyReport } from '../../types/reports'
 import { compactCount, githubMark, isCurrentIssue, issueDates } from './presentation'
 import ReportSparkline from './ReportSparkline.vue'
 
-const props = defineProps<{ report?: WeeklyReport; generating: boolean }>()
+const props = defineProps<{ report?: WeeklyReport; issues: ReportIssue[]; generating: boolean }>()
 defineEmits<{ history: []; generate: []; summary: []; refresh: [] }>()
 
 type Metric = keyof ReportMetrics['week_over_week']
@@ -17,6 +17,18 @@ const metrics = [
   { key: 'pr_alerts', label: 'PR 监控提醒', icon: GitPullRequest, unit: '条' },
 ] as const
 
+const periods = computed(() => {
+  const report = props.report
+  if (!report) return []
+  const start = Date.parse(report.period_start)
+  const week = 7 * 86_400_000
+  if (report.metrics.sparklines.github_count.length === 7) {
+    return Array.from({ length: 7 }, (_, i) => new Date(start - (6 - i) * week).toISOString().slice(0, 10))
+  }
+  return [...props.issues.filter(issue => issue.status === 'ready' && issue.period_start < report.period_start &&
+    Date.parse(issue.period_start) >= start - 6 * week).map(issue => issue.period_start).sort(), report.period_start]
+})
+
 const current = computed(() => !props.report || isCurrentIssue(props.report))
 function change(type: Metric) {
   return props.report?.metrics.week_over_week[type]
@@ -26,7 +38,7 @@ function change(type: Metric) {
 <template>
   <div class="report-hero" :class="{ 'report-hero-solo': !report }">
     <header class="report-intro">
-      <p class="report-kicker">ISSUE <span v-if="report">{{ String(report.issue_no).padStart(3, '0') }}</span></p>
+      <p class="report-kicker mono-meta">ISSUE <span v-if="report">{{ String(report.issue_no).padStart(3, '0') }} · {{ report.issue_key.replace('-', ' ') }}</span></p>
       <div class="report-title-line">
         <h1 id="page-title">{{ current ? '本周热点报告' : '热点周报' }}</h1>
         <div v-if="report" class="report-issue-meta">
@@ -66,8 +78,8 @@ function change(type: Metric) {
         </p>
         <ReportSparkline
           :values="report.metrics.sparklines[metric.key]"
-          :period-start="report.period_start"
-          :label="metric.label + '一周趋势'"
+          :periods="periods"
+          :label="metric.label + '各期趋势'"
           :tone="metric.key === 'news_count' ? 'green' : 'gold'"
         />
       </div>

@@ -1,10 +1,4 @@
 .reports-page {
-  --report-paper: var(--color-paper);
-  --report-border: var(--color-line);
-  --report-rule: var(--color-line);
-  --report-gold: var(--color-accent);
-  --report-green: var(--color-success);
-  --report-soft: var(--color-wash);
   display: grid;
   gap: clamp(1rem, 2vw, 2rem);
   padding: clamp(1.15rem, 3vw, 2.7rem) 0 1.55rem;
@@ -44,7 +38,7 @@
   align-items: center;
   gap: 0.32rem;
   padding: 0.28rem 0.46rem;
-  border: 1px solid var(--report-border);
+  border: 1px solid var(--color-line);
   border-radius: 0.57rem;
   background: var(--color-paper);
   font-size: clamp(0.7rem, 0.83vw, 0.9rem);
@@ -57,7 +51,7 @@
 .report-panel {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--report-border);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
   background: var(--color-paper);
 }
@@ -69,7 +63,7 @@
   gap: 0.55rem;
   min-width: 0;
   padding: 0.66rem 0.78rem;
-  border-bottom: 1px solid var(--report-rule);
+  border-bottom: 1px solid var(--color-line);
 }
 .report-heading-text { display: flex; align-items: center; gap: 0.56rem; min-width: 0; }
 .report-heading-text h2, .report-keywords-heading h2, .report-summary h2 {
@@ -107,7 +101,7 @@
 .report-button.report-primary:hover { opacity: 0.86; }
 .report-button:disabled { cursor: default; }
 .report-button:disabled:not(.report-bookmarked) { opacity: 0.63; }
-.report-link { color: var(--color-accent); font-weight: 610; text-align: left; }
+.report-link { color: var(--color-accent-text); font-weight: 610; text-align: left; }
 .report-link:hover, .report-repo-heading a:hover, .report-opinions a:hover, .report-news-card:is(a):hover strong { text-decoration: underline; text-underline-offset: 0.2rem; }
 
 .report-summary {
@@ -127,7 +121,7 @@
   font-size: 0.95rem;
 }
 .report-summary h2 svg, .report-summary > button { color: var(--color-spotlight-accent); }
-.report-editorial .report-heading-text > svg { color: var(--report-gold); }
+.report-editorial .report-heading-text > svg { color: var(--color-accent); }
 .report-summary > p {
   display: -webkit-box;
   overflow: hidden;
@@ -151,7 +145,7 @@
   gap: 0.21rem;
   padding: 0.12rem clamp(0.34rem, 0.64vw, 0.85rem);
 }
-.report-kpi:not(:last-child) { border-inline-end: 1px solid var(--report-rule); }
+.report-kpi:not(:last-child) { border-inline-end: 1px solid var(--color-line); }
 .report-kpi-icon {
   width: 1.45rem;
   height: 1.45rem;
@@ -162,7 +156,7 @@
 .report-kpi dt { min-height: 1.65em; font-size: clamp(0.67rem, 0.83vw, 0.82rem); color: var(--color-muted); overflow-wrap: anywhere; }
 .report-kpi dd { color: var(--color-ink); font: 700 clamp(1.45rem, 2.14vw, 2.42rem)/1.04 var(--font-editorial); overflow-wrap: anywhere; }
 .report-kpi dd small { font: 500 0.72rem/1 var(--font-ui); }
-.report-kpi-change, .report-star-delta { font-size: 0.74rem; color: var(--report-green); font-variant-numeric: tabular-nums; }
+.report-kpi-change, .report-star-delta { font-size: 0.74rem; color: var(--color-success); font-variant-numeric: tabular-nums; }
 .report-kpi-change[data-change="-1"], .report-star-delta[data-change="-1"] { color: var(--color-danger); }
 .report-kpi-change[data-change="0"] { color: var(--color-muted); }
 .report-kpi-relative { color: var(--color-muted); font-size: 0.65rem; }
@@ -178,7 +172,7 @@
   flex-wrap: wrap;
   gap: 0.14rem;
   padding: 0.14rem;
-  border: 1px solid var(--report-rule);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   background: var(--color-wash);
 }
@@ -200,7 +194,7 @@
   gap: 0.52rem;
   padding: 0.62rem 0.15rem;
 }
-.report-trend-row + .report-trend-row { border-top: 1px solid var(--report-rule); }
+.report-trend-row + .report-trend-row { border-top: 1px solid var(--color-line); }
 .report-trend-rank { color: var(--color-accent); font: 700 1.9rem/1 var(--font-editorial); text-align: center; }
 .report-repo-mark {
   display: grid;
@@ -242,8 +236,8 @@
   font-size: 0.77rem;
   line-height: 1.4;
 }
-.report-comment svg { flex: none; margin-top: 0.05rem; color: var(--report-gold); }
-.report-comment strong { flex: none; color: var(--color-accent); }
+.report-comment svg { flex: none; margin-top: 0.05rem; color: var(--color-accent); }
+.report-comment strong { flex: none; color: var(--color-accent-text); }
 .report-trend-numbers { display: grid; justify-items: end; align-self: stretch; align-content: start; gap: 0.1rem; }
 .report-star-total { display: flex; gap: 0.25rem; align-items: center; color: var(--color-ink); font: 700 1.44rem/1.08 var(--font-editorial); white-space: nowrap; }
 .report-star-total svg, .report-recommend-stars svg { color: var(--color-accent); }
@@ -257,7 +251,7 @@
 }
 .report-forks { display: flex; align-items: center; gap: 0.13rem; color: var(--color-muted); font-size: 0.71rem; white-space: nowrap; }
 .report-forks small { font-size: 0.57rem; }
-.report-panel-more { display: flex; width: 100%; min-height: 1.75rem; border-top: 1px solid var(--report-rule); background: var(--color-paper); }
+.report-panel-more { display: flex; width: 100%; min-height: 1.75rem; border-top: 1px solid var(--color-line); background: var(--color-paper); }
 
 .report-recommend-icon {
   display: grid;
@@ -292,7 +286,7 @@
   gap: 0.45rem;
   padding: 0.71rem 0.08rem;
 }
-.report-recommend-row + .report-recommend-row { border-top: 1px solid var(--report-border); }
+.report-recommend-row + .report-recommend-row { border-top: 1px solid var(--color-line); }
 .report-recommend-content h3 { font-size: 0.9rem; }
 .report-recommend-desc { margin-top: 0.27rem; }
 .report-recommend-reason {
@@ -332,10 +326,10 @@
 .report-editorial .report-panel-heading { min-height: 3rem; padding-block: 0.47rem; background: var(--color-paper); }
 .report-opinion-list, .report-news-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.48rem; padding: 0.58rem; }
 .report-opinion-list li { min-width: 0; padding: 0.32rem 0.53rem; }
-.report-opinion-list li:not(:last-child) { border-right: 1px solid var(--report-rule); }
+.report-opinion-list li:not(:last-child) { border-right: 1px solid var(--color-line); }
 .report-opinion-meta { display: flex; align-items: center; gap: 0.38rem; color: var(--color-muted); font-size: 0.72rem; }
-.report-source-mark { display: grid; width: 1.68rem; height: 1.68rem; flex: none; place-items: center; border-radius: 0.34rem; color: white; background: #a8581c; font-weight: 700; }
-.report-opinion-list li:nth-child(even) .report-source-mark { background: #276696; }
+.report-source-mark { display: grid; width: 1.68rem; height: 1.68rem; flex: none; place-items: center; border-radius: 0.34rem; color: var(--color-paper); background: var(--color-warning); font-weight: 700; }
+.report-opinion-list li:nth-child(even) .report-source-mark { background: var(--color-info); }
 .report-opinion-list h3 { margin-block: 0.43rem 0.28rem; font-size: 0.9rem; font-weight: 650; }
 .report-opinion-list p { color: var(--color-muted); font-size: 0.79rem; line-height: 1.55; overflow-wrap: anywhere; }
 
@@ -345,14 +339,14 @@
   width: 100%;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--report-rule);
+  border: 1px solid var(--color-line);
   border-radius: 0.58rem;
   background: var(--color-paper);
 }
-.report-news-picture { display: grid; height: clamp(3.5rem, 5.15vw, 5.25rem); place-items: center; background: var(--color-paper); color: var(--report-gold); }
+.report-news-picture { display: grid; height: clamp(3.5rem, 5.15vw, 5.25rem); place-items: center; background: var(--color-paper); color: var(--color-accent); }
 .report-news-picture img { width: 100%; height: 100%; object-fit: cover; }
 .report-news-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.3rem 0.39rem 0.36rem; }
-.report-news-source { color: var(--color-accent); background: #f6e1bf; border-radius: var(--radius-pill); padding: 0.04rem 0.28rem; font-size: 0.62rem; }
+.report-news-source { color: var(--color-accent-text); background: var(--color-accent-soft); border-radius: var(--radius-pill); padding: 0.04rem 0.28rem; font-size: 0.62rem; }
 .report-news-body strong { color: var(--color-ink); font-size: 0.77rem; font-weight: 700; line-height: 1.3; }
 .report-news-summary { color: var(--color-muted); font-size: 0.68rem; line-height: 1.35; }
 .report-news-body time { display: flex; align-items: center; gap: 0.25rem; margin-top: auto; color: var(--color-muted); font-size: 0.65rem; }
@@ -408,7 +402,7 @@
 @media (width < 32rem) {
   .report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem 0; }
   .report-kpi:nth-child(2) { border-inline-end: 0; }
-  .report-kpi:nth-child(n+3) { border-top: 1px solid var(--report-rule); padding-top: 0.4rem; }
+  .report-kpi:nth-child(n+3) { border-top: 1px solid var(--color-line); padding-top: 0.4rem; }
   .report-trend-row { grid-template-columns: 1.1rem 1.65rem minmax(0, 1fr); gap: 0.32rem; }
   .report-trend-rank { font-size: 1.47rem; }
   .report-trend-numbers { grid-column: 3; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; justify-items: start; gap: 0.17rem 0.44rem; }
@@ -418,7 +412,7 @@
   .report-recommend-actions { grid-column: 2; flex-direction: row; align-items: center; }
   .report-news-list, .report-opinion-list { grid-template-columns: minmax(0, 1fr); }
   .report-news-picture { height: 5.75rem; }
-  .report-opinion-list li:not(:last-child) { border-right: 0; border-bottom: 1px solid var(--report-rule); }
+  .report-opinion-list li:not(:last-child) { border-right: 0; border-bottom: 1px solid var(--color-line); }
 }
 
 .report-kicker { font-family: ui-monospace, monospace; font-weight: 500; }
@@ -441,7 +435,7 @@
 .report-kpi dl { grid-column: 1 / -1; }
 .report-kpi .report-sparkline { grid-column: 2; grid-row: 2; height: 1.15rem; }
 .report-kpi:nth-child(2n) { border-inline-end: 0; }
-.report-kpi:nth-child(n+3) { border-top: 1px solid var(--report-rule); }
+.report-kpi:nth-child(n+3) { border-top: 1px solid var(--color-line); }
 .report-panel-heading:has(.report-trend-filters) { flex-wrap: wrap; }
 .report-trend-filters { flex-wrap: wrap; max-width: 100%; }
 .report-trend-row:hover, .report-recommend-row:hover { background: var(--color-wash); }

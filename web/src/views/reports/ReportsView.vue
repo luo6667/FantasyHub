@@ -40,6 +40,7 @@ async function save(item: Recommendation) {
 <template>
   <div class="reports-page">
     <ReportHero
+      :issues="issues"
       :report="report"
       :generating="Boolean(generating)"
       @history="historyOpen = true"
