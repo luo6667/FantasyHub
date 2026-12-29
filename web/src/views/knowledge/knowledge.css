@@ -346,7 +346,6 @@
 .kb-question > div { display: flex; align-items: center; margin-top: 0.15rem; color: var(--color-muted); font-size: 0.7rem; }
 
 .kb-answer { display: grid; align-items: start; grid-template-columns: auto minmax(0, 1fr); gap: 0.58rem; margin-bottom: 0.8rem; }
-.kb-answer[data-result="true"] .kb-answer-card { border-color: var(--color-accent); }
 .kb-answer-avatar img { display: block; width: 2.35rem; height: 2.35rem; border-radius: 0.52rem; }
 .kb-answer-card {
   min-width: 0;
@@ -355,6 +354,7 @@
   border-radius: 0.74rem;
   background: var(--color-paper);
 }
+.kb-answer[data-result="true"] .kb-answer-card { background: var(--color-surface-subtle); }
 .kb-answer-body { padding: 0.68rem 0.85rem 0.72rem; }
 .kb-answer-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .kb-answer-header h2 { font-size: 0.98rem; font-weight: 700; }
@@ -451,7 +451,6 @@
   background: var(--color-paper);
   box-shadow: var(--shadow-xs);
 }
-.kb-composer:focus-within { border-color: var(--color-accent); }
 .kb-composer textarea {
   width: 100%;
   max-height: 10rem;
@@ -460,6 +459,10 @@
   color: var(--color-ink);
   line-height: 1.45;
   font-size: 0.9rem;
+}
+.kb-composer textarea:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -1px var(--color-muted);
 }
 .kb-composer textarea::placeholder { color: var(--color-muted); }
 .kb-composer-actions, .kb-composer-note { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
