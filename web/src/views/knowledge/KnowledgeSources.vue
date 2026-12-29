@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Binary, BookOpen, Bot, Check, ChevronDown, CodeXml, Database, Ellipsis, FileText, Folder, Globe, LayoutPanelTop, Plus, Rss, Search, Server, Tags } from '@lucide/vue'
+import { Binary, BookOpen, Bot, Check, ChevronDown, CodeXml, Database, Ellipsis, Folder, LayoutPanelTop, PanelLeftClose, Plus, Search, Server, Tags } from '@lucide/vue'
 import { ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput, ElMessage } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/dropdown/style/css'
@@ -17,7 +17,7 @@ import DocumentMark from '../../components/DocumentMark.vue'
 import KnowledgeImport from './KnowledgeImport.vue'
 import KnowledgeTagFields from './KnowledgeTagFields.vue'
 import KnowledgeTagManager from './KnowledgeTagManager.vue'
-import { documentMeta, documentStatus, explain, sourceNames, sourceTypes } from './presentation'
+import { documentMeta, documentStatus, explain } from './presentation'
 
 const props = defineProps<{
   documents: KnowledgeDocument[]
@@ -25,11 +25,17 @@ const props = defineProps<{
   loading: boolean
   error: string
 }>()
-const emit = defineEmits<{ toggle: [id: string]; selectMany: [ids: string[], checked: boolean]; refresh: [] }>()
+const emit = defineEmits<{ toggle: [id: string]; selectMany: [ids: string[], checked: boolean]; refresh: []; collapse: [] }>()
 const route = useRoute()
 const router = useRouter()
 const query = ref(queryText(route.query.q))
-const type = ref<SourceType | 'all'>('all')
+const statusOptions = [
+  { value: 'all', label: '全部' },
+  { value: 'ready', label: '已索引' },
+  { value: 'failed', label: '失败' },
+] as const
+const status = ref<(typeof statusOptions)[number]['value']>('all')
+const statusIndex = computed(() => statusOptions.findIndex(option => option.value === status.value))
 const category = ref<KnowledgeCategory | 'all'>('all')
 const categoryIcons = {
   frontend: LayoutPanelTop,
@@ -84,19 +90,17 @@ onMounted(async () => {
 })
 
 watch(() => [route.query.q, route.query.focus], () => {
-  type.value = 'all'
+  status.value = 'all'
   category.value = 'all'
   query.value = queryText(route.query.q)
 })
 
 const visible = computed(() => {
   const term = query.value.trim().toLowerCase()
-  return props.documents.filter((item) => (type.value === 'all' || item.source_type === type.value) &&
+  return props.documents.filter((item) => (status.value === 'all' || item.status === status.value) &&
     (category.value === 'all' || item.tags?.category_ids.includes(category.value)) &&
     (!term || [item.title, item.source_url].some((value) => value.toLowerCase().includes(term))))
 })
-const indexed = computed(() => props.documents.filter((item) => item.status === 'ready').length)
-const progress = computed(() => props.documents.length ? Math.round(indexed.value / props.documents.length * 100) : 0)
 const selectableIds = computed(() => visible.value.filter(doc => doc.status === 'ready').map(doc => doc.id))
 const allVisibleSelected = computed(() => selectableIds.value.length > 0 && selectableIds.value.every(id => props.selected.includes(id)))
 const categoryCounts = computed(() => {
@@ -156,7 +160,7 @@ watch(() => route.query.action, (action) => {
 function imported(title: string) {
   importKind.value = undefined
   query.value = ''
-  type.value = 'all'
+  status.value = 'all'
   category.value = 'all'
   ElMessage.success(`已提交「${title}」的索引任务`)
   emit('refresh')
@@ -215,34 +219,29 @@ async function remove() {
     <div v-if="dropDepth" class="kb-drop-overlay" aria-hidden="true">松开鼠标以导入 PDF 或 Markdown</div>
     <div class="kb-sources-controls">
       <div class="kb-section-heading">
-        <h2 id="kb-sources-title">知识来源</h2>
-        <span class="kb-count">{{ documents.length }} 篇</span>
+        <h2 id="kb-sources-title">文档列表 <span class="kb-count">{{ documents.length }}</span></h2>
+        <button id="kb-close-left" type="button" class="kb-icon kb-panel-toggle" aria-label="收起文档栏"
+          title="收起文档栏（⌘[）" aria-keyshortcuts="Meta+[" aria-controls="kb-left-panel" aria-expanded="true" @click="emit('collapse')">
+          <PanelLeftClose :size="18" aria-hidden="true" />
+        </button>
       </div>
-      <p class="kb-muted">已导入文档将用于问答检索</p>
-      <ElInput v-model="query" placeholder="搜索已导入文档…" aria-label="搜索知识来源" clearable class="kb-doc-search">
+      <button type="button" class="kb-button kb-primary kb-import" @click="importKind = 'markdown'">
+        <Plus :size="17" aria-hidden="true" /> 导入 <small>网页 / 文档 / RSS</small>
+      </button>
+      <ElInput v-model="query" placeholder="筛选文档标题或来源…" aria-label="筛选文档标题或来源" clearable class="kb-doc-search">
         <template #prefix><Search :size="17" aria-hidden="true" /></template>
       </ElInput>
-      <div class="kb-pills" role="group" aria-label="文档类型筛选">
-        <button type="button" :aria-pressed="type === 'all'" @click="type = 'all'">全部</button>
-        <button v-for="filter in sourceTypes" :key="filter" type="button" :aria-pressed="type === filter" @click="type = filter">
-          {{ sourceNames[filter] }}
-        </button>
-      </div>
-
-      <button type="button" class="kb-button kb-primary kb-import" @click="importKind = 'markdown'">
-        <Plus :size="17" aria-hidden="true" /> 导入文档
-      </button>
-      <div class="kb-import-types" role="group" aria-label="快速导入">
-        <button v-for="kind in sourceTypes" :key="kind" type="button" class="kb-plain" @click="importKind = kind">
-          <component :is="kind === 'web' ? Globe : kind === 'rss' ? Rss : FileText" :size="14" aria-hidden="true" />
-          {{ kind === 'web' ? '网页链接' : kind === 'rss' ? 'RSS 订阅' : sourceNames[kind] }}
-        </button>
+      <div class="kb-source-filters">
+        <div class="kb-segments kb-status-segments" role="group" aria-label="文档状态筛选" :style="{ '--segment-index': statusIndex }">
+          <button v-for="option in statusOptions" :key="option.value" type="button" :aria-pressed="status === option.value"
+            @click="status = option.value">{{ option.label }}</button>
+        </div>
+        <span class="kb-selected-count" aria-live="polite">已选 {{ selected.length }} 篇</span>
       </div>
     </div>
 
     <div class="kb-documents">
-      <div class="kb-document-heading">
-        <h3>文档列表</h3>
+      <div v-if="useMock" class="kb-document-heading">
         <ElDropdown v-if="useMock" trigger="click" placement="bottom-end" popper-class="kb-category-popper"
           :show-arrow="false" :offset="6" @command="chooseCategory">
           <button class="kb-button kb-category-trigger" type="button" :aria-label="`按总标签筛选，当前为${categoryLabel}`">
@@ -271,10 +270,8 @@ async function remove() {
             </ElDropdownMenu>
           </template>
         </ElDropdown>
-        <span v-else>{{ selected.length ? `已选 ${selected.length} 篇` : '全部索引文档' }}</span>
       </div>
       <div v-if="useMock" class="kb-list-selection">
-        <span aria-live="polite">{{ selected.length ? `已选 ${selected.length} 篇` : '全部索引文档' }}</span>
         <button type="button" class="kb-plain" :disabled="!selectableIds.length"
           @click="emit('selectMany', selectableIds, !allVisibleSelected)">
           {{ allVisibleSelected ? '取消勾选当前列表' : '一键勾选当前列表' }}
@@ -326,10 +323,7 @@ async function remove() {
       </ul>
     </div>
 
-    <div v-if="documents.length" class="kb-index-overview">
-      <div><strong>索引概览</strong><span>{{ indexed }} / {{ documents.length }} 篇</span></div>
-      <progress :value="progress" max="100" aria-label="文档索引完成比例">{{ progress }}%</progress>
-    </div>
+    <div class="kb-source-footer"><span>收起 / 展开左栏</span><kbd>⌘[</kbd></div>
 
     <KnowledgeImport v-if="importKind" :initial="importKind" :initial-file="droppedFile" :tags="useMock ? tags : undefined"
       :create-tag="useMock ? saveTag : undefined" @close="importKind = undefined" @imported="imported" />

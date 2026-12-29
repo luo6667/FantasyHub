@@ -1,7 +1,7 @@
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { ApiError, request, streamChat } from '../../api'
 import type { RealtimeEvents } from '../../types/events'
-import type { Conversation, ConversationMessage, Feedback, KnowledgeStats, ReviewAction } from '../../types/knowledge'
+import type { Conversation, ConversationMessage, Feedback, ReviewAction } from '../../types/knowledge'
 import { explain } from './presentation'
 
 type ReviewEvent = RealtimeEvents['kb.review.ready']
@@ -17,7 +17,6 @@ export function useKnowledgeChat(onScope: (ids: string[]) => void) {
   const loadError = ref('')
   const questionError = ref('')
   const notice = ref('')
-  const stats = shallowRef<KnowledgeStats>()
   const lifetime = new AbortController()
   const reviews = new Map<string, ReviewEvent>()
   let sessionLoad: AbortController | undefined
@@ -35,14 +34,6 @@ export function useKnowledgeChat(onScope: (ids: string[]) => void) {
 
   function update(id: string, change: Partial<ConversationMessage>) {
     messages.value = messages.value.map((message) => message.id === id ? reviewFor({ ...message, ...change }) : message)
-  }
-
-  async function refreshSuggestions() {
-    try {
-      stats.value = await request('knowledgeStats', undefined, { signal: lifetime.signal })
-    } catch {
-      // The current conversation remains usable when recommendations are unavailable.
-    }
   }
 
   async function refreshHistory() {
@@ -156,7 +147,6 @@ export function useKnowledgeChat(onScope: (ids: string[]) => void) {
         }
       }
       void refreshHistory().catch(() => {})
-      void refreshSuggestions()
     } catch (error) {
       if (!lifetime.signal.aborted) {
         messages.value = before.map(reviewFor)
@@ -208,7 +198,7 @@ export function useKnowledgeChat(onScope: (ids: string[]) => void) {
 
   return {
     active, activeId, conversations, messages, lastAnswer, streamingId, prompt, loading, sending,
-    loadError, questionError, notice, stats, load, select, newConversation, send, applyReview, feedback,
-    saveNote, reviewAction, reloadMessages, refreshSuggestions, stop: () => stream?.abort(),
+    loadError, questionError, notice, load, select, newConversation, send, applyReview, feedback,
+    saveNote, reviewAction, reloadMessages, stop: () => stream?.abort(),
   }
 }

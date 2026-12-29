@@ -21,7 +21,7 @@ onUnmounted(workbench.stop)
 </script>
 
 <template>
-  <div class="min-h-dvh bg-workspace">
+  <div class="app-layout min-h-dvh bg-workspace">
     <AppHeader />
     <main id="main-content" class="w-full px-(--page-gutter)">
       <RouterView v-slot="{ Component, route }">

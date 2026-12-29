@@ -7,7 +7,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { request } from '../../api'
 import type { DocumentTags, KnowledgeTag, SourceType } from '../../types/knowledge'
 import KnowledgeTagFields from './KnowledgeTagFields.vue'
-import { explain, isWebUrl, sourceNames, sourceTypes } from './presentation'
+import { explain, isWebUrl } from './presentation'
 
 const props = defineProps<{
   initial: SourceType
@@ -16,7 +16,13 @@ const props = defineProps<{
   createTag?: (name: string) => Promise<KnowledgeTag>
 }>()
 const emit = defineEmits<{ close: []; imported: [title: string] }>()
-const kind = ref<SourceType>(props.initial)
+const importTypes = [
+  { value: 'web', label: '网页链接' },
+  { value: 'file', label: '本地文档' },
+  { value: 'rss', label: 'RSS' },
+] as const
+type ImportType = (typeof importTypes)[number]['value']
+const kind = ref<ImportType>(props.initial === 'web' || props.initial === 'rss' ? props.initial : 'file')
 const file = shallowRef(props.initialFile)
 const url = ref('')
 const title = ref('')
@@ -25,11 +31,9 @@ const creatingTag = ref(false)
 const classification = ref<DocumentTags>({ category_ids: [], tag_ids: [] })
 const error = ref('')
 const linkImport = computed(() => kind.value === 'rss' || kind.value === 'web')
-const accept = computed(() => kind.value === 'pdf' ? '.pdf,application/pdf' : '.md,.markdown,text/markdown')
 
-function select(type: SourceType) {
+function select(type: ImportType) {
   kind.value = type
-  file.value = undefined
   error.value = ''
 }
 
@@ -46,8 +50,8 @@ async function submit() {
     return
   }
 
-  if (file.value && (kind.value === 'pdf' ? !/\.pdf$/i.test(file.value.name) : !/\.(md|markdown)$/i.test(file.value.name))) {
-    error.value = `请选择 ${sourceNames[kind.value]} 文件。`
+  if (kind.value === 'file' && file.value && !/\.(md|markdown|pdf)$/i.test(file.value.name)) {
+    error.value = '请选择 Markdown 或 PDF 文件。'
     return
   }
   const tags = props.createTag ? classification.value : undefined
@@ -88,8 +92,8 @@ async function submit() {
   >
     <form class="kb-form" novalidate @submit.prevent="submit">
       <div class="kb-pills" role="group" aria-label="导入类型">
-        <button v-for="type in sourceTypes" :key="type" type="button" :aria-pressed="type === kind" :disabled="busy" @click="select(type)">
-          {{ type === 'web' ? '网页链接' : sourceNames[type] }}
+        <button v-for="type in importTypes" :key="type.value" type="button" :aria-pressed="type.value === kind" :disabled="busy" @click="select(type.value)">
+          {{ type.label }}
         </button>
       </div>
       <template v-if="linkImport">
@@ -100,8 +104,8 @@ async function submit() {
       </template>
       <label v-else :key="kind" class="kb-upload-field">
         <FileUp :size="23" aria-hidden="true" />
-        <span>{{ file?.name || `选择 ${sourceNames[kind]} 文件` }}</span>
-        <input id="kb-import-file" type="file" :accept="accept" :disabled="busy" @change="pick" />
+        <span>{{ file?.name || '选择 Markdown 或 PDF 文件' }}</span>
+        <input id="kb-import-file" type="file" accept=".md,.markdown,.pdf,text/markdown,application/pdf" :disabled="busy" @change="pick" />
       </label>
       <KnowledgeTagFields v-if="tags && createTag" v-model="classification" v-model:creating="creatingTag"
         :tags="tags" :create-tag="createTag" :disabled="busy" />

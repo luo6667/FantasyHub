@@ -18,6 +18,10 @@ const props = defineProps<{
   error: string
   notice: string
   selectedCount: number
+  selectedCitation?: string
+  citationMessageId?: string
+  selectedTitle?: string
+  selectedChunks: number
   busyIds: ReadonlySet<string>
 }>()
 
@@ -25,7 +29,8 @@ const emit = defineEmits<{
   newConversation: []
   history: []
   share: []
-  cite: [citation: Citation]
+  cite: [citation: Citation, messageId: string]
+  review: [message: ConversationMessage]
   feedback: [message: ConversationMessage, value: Feedback]
   save: [message: ConversationMessage]
   send: []
@@ -75,20 +80,17 @@ watch(() => props.messages, async (messages, previous) => {
   }
 })
 
-defineExpose({ selectPrompt })
 </script>
 
 <template>
   <section class="kb-conversation" aria-labelledby="page-title">
     <header class="kb-conversation-header">
-      <div>
-        <h1 id="page-title">智能问答</h1>
-        <p>基于你的知识库 · 仅引用已导入文档</p>
+      <div class="kb-conversation-title">
+        <slot name="left-panel" />
+        <span class="kb-muted kb-breadcrumb">知识库 /</span>
+        <h1 id="page-title" :title="selectedTitle || activeTitle">{{ selectedTitle || activeTitle || '智能问答' }}</h1>
+        <span v-if="selectedCount" class="kb-count kb-scope-summary">已选 {{ selectedCount }} 篇 · {{ selectedChunks }} 片段</span>
       </div>
-      <nav class="kb-narrow-links" aria-label="工作台面板">
-        <a class="kb-button" href="#kb-sources-title">知识来源</a>
-        <a class="kb-button" href="#kb-review-title">评审卡片</a>
-      </nav>
       <div class="kb-conversation-controls">
         <ModelSettings />
         <button type="button" class="kb-button" :disabled="sending || loading" @click="$emit('newConversation')">
@@ -100,10 +102,11 @@ defineExpose({ selectPrompt })
         <button type="button" class="kb-icon" aria-label="分享对话" title="分享对话" :disabled="!active || !messages.length || sending || loading" @click="$emit('share')">
           <Share2 :size="17" aria-hidden="true" />
         </button>
+        <slot name="right-panel" />
       </div>
     </header>
 
-    <div ref="scroll" class="kb-transcript" @scroll.passive="updateScroll" :aria-label="activeTitle || '当前对话'">
+    <div ref="scroll" class="kb-transcript" tabindex="0" @scroll.passive="updateScroll" :aria-label="activeTitle || '当前对话'">
       <p v-if="loading && !messages.length" class="kb-conversation-empty loading-placeholder" role="status">正在加载对话…</p>
       <div v-else-if="!messages.length" class="kb-conversation-empty">
         <BookOpen :size="24" aria-hidden="true" />
@@ -122,10 +125,12 @@ defineExpose({ selectPrompt })
         <KnowledgeAnswer
           v-else
           :message="message"
+          :selected-citation="message.id === citationMessageId ? selectedCitation : undefined"
           :data-result="message.id === focusedMessage || undefined"
           :streaming="message.id === streamingId"
           :busy="busyIds.has(message.id)"
-          @cite="$emit('cite', $event)"
+          @cite="$emit('cite', $event, message.id)"
+          @review="$emit('review', message)"
           @feedback="$emit('feedback', message, $event)"
           @save="$emit('save', message)"
           @share="$emit('share')"

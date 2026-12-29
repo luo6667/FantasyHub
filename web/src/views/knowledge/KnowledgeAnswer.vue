@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookmarkPlus, ExternalLink, Link, Share2, ThumbsDown, ThumbsUp } from '@lucide/vue'
+import { BookmarkPlus, ClipboardCheck, ExternalLink, Link, Share2, ThumbsDown, ThumbsUp } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import brandMark from '../../assets/fantasy-hub-mark.png'
 import type { Citation, ConversationMessage, Feedback } from '../../types/knowledge'
@@ -14,15 +14,18 @@ const props = defineProps<{
   streaming?: boolean
   readonly?: boolean
   busy?: boolean
+  selectedCitation?: string
 }>()
 
 defineEmits<{
   cite: [citation: Citation]
   feedback: [value: Feedback]
   save: []
+  review: []
   share: []
 }>()
 
+const selectedNumber = computed(() => props.message.citations.find(source => source.chunk_id === props.selectedCitation)?.num)
 const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) => doc_id)).size)
 </script>
 
@@ -41,20 +44,24 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
           {{ message.citations.length ? '已找到引用，正在生成回答…' : '正在检索文档…' }}
         </p>
 
-        <AnswerContent v-if="message.content" :content="message.content" :citations="message.citations" :related="related" @highlight="related = $event" @cite="$emit('cite', $event)" />
+        <AnswerContent v-if="message.content" :content="message.content" :citations="message.citations" :related="related ?? selectedNumber" @highlight="related = $event" @cite="$emit('cite', $event)" />
         <div v-if="message.citations.length" class="kb-citations" :class="{ 'kb-citations-early': !message.content }">
-          <p><Link :size="14" aria-hidden="true" /> 引用来源 {{ message.citations.length }}</p>
+          <p>
+            <Link :size="14" aria-hidden="true" /> 引用来源 {{ message.citations.length }}
+            <span v-if="!readonly" class="kb-citation-hint">点击卡片查看引用详情</span>
+          </p>
           <button
             v-for="citation in message.citations"
             :key="citation.num"
             class="kb-citation"
-            :data-related="related === citation.num"
+            :data-related="related === citation.num || selectedNumber === citation.num"
+            :aria-pressed="readonly ? undefined : selectedNumber === citation.num"
             @mouseenter="related = citation.num"
             @mouseleave="related = undefined"
             @focus="related = citation.num"
             @blur="related = undefined"
             type="button"
-            :aria-label="`定位原文 ${citation.doc_title}`"
+            :aria-label="`查看引用 ${citation.num} ${citation.doc_title}`"
             @click="$emit('cite', citation)"
           >
             <DocumentMark v-if="!message.content" :kind="sourceType(citation.doc_title)" />
@@ -62,7 +69,7 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
               <DocumentMark :kind="sourceType(citation.doc_title)" />
               <ExternalLink :size="14" aria-hidden="true" />
             </span>
-            <span class="kb-citation-title" :title="citation.doc_title">{{ citation.doc_title }}</span>
+            <span class="kb-citation-title" :title="citation.doc_title">{{ citation.doc_title }} · #{{ citation.num }}</span>
             <span v-if="message.content" class="kb-citation-snippet">{{ citation.snippet }}</span>
             <span v-if="message.content" class="kb-citation-location">{{ citationLocation(citation) }}</span>
           </button>
@@ -76,6 +83,9 @@ const sources = computed(() => new Set(props.message.citations.map(({ doc_id }) 
           <CopyFeedback class="kb-icon" :value="message.content" label="复制回答" icon-only />
         </div>
         <div>
+          <button v-if="message.review_status !== 'none'" type="button" class="kb-plain" @click="$emit('review')">
+            <ClipboardCheck :size="16" aria-hidden="true" /> 评审
+          </button>
           <button type="button" class="kb-plain" @click="$emit('share')"><Share2 :size="16" aria-hidden="true" /> 分享</button>
           <button type="button" class="kb-plain" :disabled="message.is_saved_note || busy" @click="$emit('save')">
             <BookmarkPlus :size="17" aria-hidden="true" /> {{ message.is_saved_note ? '已存为笔记' : '存为笔记' }}
