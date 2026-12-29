@@ -16,6 +16,8 @@ import (
 	"golang.org/x/net/html/charset"
 )
 
+var ErrInvalidFeed = errors.New("response is not an RSS or Atom feed")
+
 type FeedEntry struct {
 	Title       string
 	URL         string
@@ -118,12 +120,12 @@ func parseFeed(base *url.URL, data []byte) (Feed, error) {
 	for {
 		token, err := decoder.Token()
 		if err != nil {
-			return Feed{}, fmt.Errorf("decode feed: %w", err)
+			return Feed{}, fmt.Errorf("%w: %w", ErrInvalidFeed, err)
 		}
 		if start, ok := token.(xml.StartElement); ok {
 			parsed.Root = start.Name
 			if err := decoder.DecodeElement(&parsed, &start); err != nil {
-				return Feed{}, fmt.Errorf("decode feed: %w", err)
+				return Feed{}, fmt.Errorf("%w: %w", ErrInvalidFeed, err)
 			}
 			break
 		}
@@ -137,7 +139,7 @@ func parseFeed(base *url.URL, data []byte) (Feed, error) {
 		title, links, entries = parsed.Channel.Title, parsed.Channel.Links, parsed.RDFItems
 	case "feed":
 	default:
-		return Feed{}, errors.New("response is not an RSS or Atom feed")
+		return Feed{}, ErrInvalidFeed
 	}
 	out := Feed{Title: plainHTML(title), SiteURL: feedURL(base, links), Entries: make([]FeedEntry, 0, len(entries))}
 	for _, entry := range entries {

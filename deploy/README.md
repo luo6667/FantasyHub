@@ -68,6 +68,12 @@ pnpm exec vite --host localhost --port 5173 --strictPort
 
 打开 `http://localhost:5173`。Vite 默认把 API 请求代理到 `127.0.0.1:8080`。可用 `curl --fail http://127.0.0.1:8080/api/health` 检查后端，再导入 Markdown 验证后台索引。PDF 导入需要另行配置提供 `POST /parse` 的服务，目前仓库的 `parser/` 是占位目录。
 
+已有数据库升级网页导入功能时，在仓库根目录执行一次来源类型迁移。
+
+```sh
+podman exec -i fantasyhub_postgres_1 sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < deploy/postgres/add-web-source.sql
+```
+
 ## 4. 查看日志和停止
 
 ```sh

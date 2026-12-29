@@ -54,6 +54,7 @@ GET /api/bookmarks/daily-digest`,
 		"knowledge": `
 GET /api/kb/documents
 POST /api/kb/documents/upload
+POST /api/kb/web
 POST /api/kb/rss
 DELETE /api/kb/documents/:id
 POST /api/kb/documents/:id/reindex

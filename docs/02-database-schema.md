@@ -54,7 +54,7 @@ CREATE TABLE kb_documents (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title           TEXT NOT NULL,
     source_type     VARCHAR(20) NOT NULL
-                    CHECK (source_type IN ('markdown','pdf','rss')),
+                    CHECK (source_type IN ('markdown','pdf','rss','web')),
     source_url      TEXT NOT NULL DEFAULT '',           -- 原始链接（RSS/网页来源）
     file_path       TEXT NOT NULL DEFAULT '',           -- 本地上传文件存储路径
     file_size_bytes BIGINT NOT NULL DEFAULT 0,

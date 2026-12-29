@@ -26,6 +26,7 @@ export const routes: Routes = {
     data.append('file', input instanceof File ? input : input.file)
     return { method: 'POST', url: '/kb/documents/upload', data }
   },
+  addWeb: ({ url, title }) => ({ method: 'POST', url: '/kb/web', data: { url, title } }),
   addRss: ({ feed_url, title }) => ({ method: 'POST', url: '/kb/rss', data: { feed_url, title } }),
   deleteDocument: (id) => ({ method: 'DELETE', url: byId('/kb/documents', id) }),
   reindexDocument: (id) => ({ method: 'POST', url: byId('/kb/documents', id, '/reindex') }),

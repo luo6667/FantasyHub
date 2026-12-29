@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Binary, BookOpen, Bot, Check, ChevronDown, CodeXml, Database, Ellipsis, FileText, Folder, LayoutPanelTop, Plus, Rss, Search, Server, Tags } from '@lucide/vue'
+import { Binary, BookOpen, Bot, Check, ChevronDown, CodeXml, Database, Ellipsis, FileText, Folder, Globe, LayoutPanelTop, Plus, Rss, Search, Server, Tags } from '@lucide/vue'
 import { ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput, ElMessage } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/dropdown/style/css'
@@ -234,8 +234,8 @@ async function remove() {
       </button>
       <div class="kb-import-types" role="group" aria-label="快速导入">
         <button v-for="kind in sourceTypes" :key="kind" type="button" class="kb-plain" @click="importKind = kind">
-          <component :is="kind === 'rss' ? Rss : FileText" :size="14" aria-hidden="true" />
-          {{ kind === 'rss' ? 'RSS 订阅' : sourceNames[kind] }}
+          <component :is="kind === 'web' ? Globe : kind === 'rss' ? Rss : FileText" :size="14" aria-hidden="true" />
+          {{ kind === 'web' ? '网页链接' : kind === 'rss' ? 'RSS 订阅' : sourceNames[kind] }}
         </button>
       </div>
     </div>

@@ -73,7 +73,7 @@
 .kb-plain { padding: 0.22rem 0.35rem; }
 .kb-button:disabled, .kb-icon:disabled, .kb-plain:disabled, .kb-suggested button:disabled { opacity: 0.53; cursor: default; }
 .kb-button.kb-import { width: 100%; margin-top: 0.77rem; min-height: 2.35rem; }
-.kb-import-types { display: flex; justify-content: space-between; gap: 0.2rem; margin-top: 0.3rem; }
+.kb-import-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem; margin-top: 0.3rem; }
 .kb-import-types button { font-size: 0.71rem; white-space: nowrap; }
 
 .kb-document-heading { display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem; }

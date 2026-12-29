@@ -1,5 +1,5 @@
 export type DocStatus = 'pending' | 'parsing' | 'embedding' | 'ready' | 'failed'
-export type SourceType = 'markdown' | 'pdf' | 'rss'
+export type SourceType = 'markdown' | 'pdf' | 'rss' | 'web'
 export type Feedback = 'up' | 'down' | ''
 export type ReviewAction = 'approve' | 'needs_edit'
 export type AnswerReviewStatus = 'none' | 'pending' | 'ready' | 'approved' | 'needs_edit' | 'failed'

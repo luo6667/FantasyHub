@@ -22,7 +22,7 @@ export const ratings = [
 export const ratingLabels: Record<ReviewRating, string> = { forgot: '忘记', vague: '模糊记得', remembered: '记得' }
 export const difficultyLabels: Record<ReviewCard['difficulty'], string> = { easy: '简单', medium: '中等', hard: '困难' }
 
-const sourceNames: Record<SourceType, string> = { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS' }
+const sourceNames: Record<SourceType, string> = { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS', web: '网页' }
 const sourceStatuses: Record<DocStatus, string> = { ready: '已索引', pending: '待处理', parsing: '解析中', embedding: '向量化中', failed: '处理失败' }
 
 export function sourceStatus(source: ReviewSource) {

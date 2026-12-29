@@ -19,6 +19,7 @@ import (
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
+	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 	"github.com/luo6667/fantasy-hub/server/internal/service"
 )
 
@@ -70,6 +71,7 @@ func TestKnowledgeUploadRSSAndReindexQueueJobs(t *testing.T) {
 	parseWorkspaceResponse[any](t, uploadRequest(t, f.router, "empty.md", ""), 400, 40001)
 	parseWorkspaceResponse[any](t, uploadRequest(t, f.router, "exec.exe", "arbitrary"), 400, 40001)
 
+	f.service.SetImportSources(importFixture{}, importFixture{})
 	const feedInput = `{"feed_url":"https://Example.com/feed.xml#top","title":"Source RSS"}`
 	feed := parseWorkspaceResponse[service.RSSFeed](t, callWorkspace(f.router, http.MethodPost, "/api/kb/rss", feedInput), 200, 0)
 	if feed.ID == uuid.Nil || feed.FeedURL != "https://example.com/feed.xml" || feed.Status != model.RSSFeedStatusActive ||
@@ -237,5 +239,44 @@ func TestFailedPublicationAllowsDocumentRetry(t *testing.T) {
 	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, "/api/kb/documents/"+rows[0].ID.String()+"/reindex", ""), 200, 0)
 	if len(f.broker.tasks()) != 1 {
 		t.Fatal("expected retry")
+	}
+}
+
+type importFixture struct{}
+
+func (importFixture) FetchFeed(_ context.Context, address, _, _ string) (scraper.Feed, error) {
+	if strings.HasSuffix(address, "/article") {
+		return scraper.Feed{}, scraper.ErrInvalidFeed
+	}
+	return scraper.Feed{Title: "Feed"}, nil
+}
+
+func (importFixture) Fetch(context.Context, string, string) (scraper.Page, error) {
+	return scraper.Page{Title: "Article", Content: "Article text"}, nil
+}
+
+func TestWebImportAndInvalidFeed(t *testing.T) {
+	f := newKnowledgeFixture(t, nil)
+	f.service.SetImportSources(importFixture{}, importFixture{})
+	rec := callWorkspace(f.router, http.MethodPost, "/api/kb/rss", `{"feed_url":"https://example.com/article"}`)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "网页链接") {
+		t.Fatalf("invalid feed: %s", rec.Body.String())
+	}
+	docs, err := f.repos.Documents.List(context.Background())
+	if err != nil || len(docs) != 0 {
+		t.Fatalf("unexpected documents %v: %v", docs, err)
+	}
+	rec = callWorkspace(f.router, http.MethodPost, "/api/kb/web", `{"url":"https://example.com/article#top"}`)
+	doc := parseWorkspaceResponse[service.KnowledgeDocument](t, rec, 200, 0)
+	if doc.SourceType != model.SourceTypeWeb || doc.Title != "Article" || doc.SourceURL != "https://example.com/article" {
+		t.Fatalf("web document: %+v", doc)
+	}
+	row, err := f.repos.Documents.Get(context.Background(), doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := (service.LocalDocumentLoader{}).LoadDocument(context.Background(), row, nil)
+	if err != nil || !strings.Contains(loaded.Markdown, "Article text") {
+		t.Fatalf("snapshot: %+v %v", loaded, err)
 	}
 }

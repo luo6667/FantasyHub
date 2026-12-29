@@ -11,7 +11,7 @@ import (
 type KBDocument struct {
 	ID              uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	Title           string     `gorm:"type:text;not null"`
-	SourceType      SourceType `gorm:"type:varchar(20);not null;check:kb_documents_source_type_check,source_type IN ('markdown','pdf','rss');index:idx_kb_docs_source_type"`
+	SourceType      SourceType `gorm:"type:varchar(20);not null;check:kb_documents_source_type_check,source_type IN ('markdown','pdf','rss','web');index:idx_kb_docs_source_type"`
 	SourceURL       string     `gorm:"type:text;not null;default:''"`
 	FilePath        string     `gorm:"type:text;not null;default:''"`
 	FileSizeBytes   int64      `gorm:"type:bigint;not null;default:0"`

@@ -35,7 +35,7 @@ const groups = computed(() => {
     },
     {
       title: '知识库', icon: BookOpen, page: 'knowledge',
-      rows: value.documents.map((item) => ({ ...item, detail: { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS' }[item.source_type] })),
+      rows: value.documents.map((item) => ({ ...item, detail: { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS', web: '网页' }[item.source_type] })),
     },
     {
       title: 'PR 监控', icon: GitPullRequest, page: 'prs',

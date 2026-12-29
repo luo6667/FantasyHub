@@ -12,6 +12,7 @@ import (
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
+	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 	"github.com/luo6667/fantasy-hub/server/internal/ws"
 )
 
@@ -126,6 +127,9 @@ func (w Workers) ingestDocument(ctx context.Context, message mq.Envelope) error 
 			return retryUnlessMissing(err)
 		}
 		loaded, err := w.Documents.LoadDocument(ctx, doc, feed)
+		if errors.Is(err, scraper.ErrInvalidFeed) {
+			return err
+		}
 		if err != nil {
 			return mq.Retryable(err)
 		}
@@ -305,12 +309,16 @@ func (w Workers) documentEvent(doc model.KBDocument) {
 	}{doc.ID, doc.Status, doc.ChunkCount})
 }
 
-func (w Workers) failDocument(ctx context.Context, message mq.Envelope, _ error) error {
+func (w Workers) failDocument(ctx context.Context, message mq.Envelope, cause error) error {
 	task, err := taskPayload[DocumentIngestTask](message)
 	if err != nil || task.DocID == uuid.Nil {
 		return nil
 	}
-	return retryUnlessMissing(w.setDocumentStatus(ctx, task.DocID, model.DocStatusFailed, "document ingestion failed"))
+	detail := "document ingestion failed"
+	if errors.Is(cause, scraper.ErrInvalidFeed) {
+		detail = invalidFeedMessage
+	}
+	return retryUnlessMissing(w.setDocumentStatus(ctx, task.DocID, model.DocStatusFailed, detail))
 }
 
 func (w Workers) extractCards(ctx context.Context, message mq.Envelope) error {

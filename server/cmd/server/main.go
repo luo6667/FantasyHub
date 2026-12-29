@@ -115,6 +115,7 @@ func run(check, enableWorkers bool) error {
 			return err
 		}
 		feeds := scraper.NewFeedClient(nil)
+		knowledge.SetImportSources(pages, feeds)
 		github := service.GitHubMonitor{Client: scraper.NewGitHubClient(cfg.GitHub.Token, deps.etags, nil)}
 		prs.Dates = github
 		registrations = (service.Workers{

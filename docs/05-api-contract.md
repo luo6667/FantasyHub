@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | `purpose` | `learn` / `use` / `reference` / `interview` / `inspire` / `tool` | 想学 / 想用 / 参考 / 面试 / 灵感 / 工具 |
 | `doc_status` | `pending` / `parsing` / `embedding` / `ready` / `failed` | 待处理 / 解析中 / 向量化中 / 已索引 / 失败 |
-| `source_type` | `markdown` / `pdf` / `rss` | Markdown / PDF / RSS |
+| `source_type` | `markdown` / `pdf` / `rss` / `web` | Markdown / PDF / RSS / 网页 |
 | `review_rating` | `forgot` / `vague` / `remembered` | 忘记(1天) / 模糊记得(3天) / 记得(7天) |
 | `mastery_state` | `new` / `learning` / `fading` / `mastered` | 新卡片 / 学习中 / 即将遗忘 / 已掌握 |
 | `pr_filter` | `all` / `pending_review` / `has_feedback` / `ci_failed` / `merged` | 全部 / 待评审 / 有反馈 / CI 失败 / 已合并 |
@@ -55,6 +55,7 @@
 | --- | --- | --- |
 | `GET` | `/api/kb/documents` | 文档列表。Query：`source_type`、`q`、`status` |
 | `POST` | `/api/kb/documents/upload` | 上传 Markdown / PDF（`multipart/form-data`），保存后投递 MQ `kb.ingest` |
+| `POST` | `/api/kb/web` | 抓取公开网页正文并索引快照，提交 `{url, title?}` |
 | `POST` | `/api/kb/rss` | 添加 RSS 订阅源并触发导入。Body：`{feed_url, title?}` |
 | `DELETE` | `/api/kb/documents/:id` | 删除文档（级联删切片/向量/卡片） |
 | `POST` | `/api/kb/documents/:id/reindex` | 重新解析与向量化 |

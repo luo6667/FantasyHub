@@ -40,7 +40,7 @@ func (l LocalDocumentLoader) LoadDocument(ctx context.Context, doc model.KBDocum
 	if doc.SourceType == model.SourceTypeRSS {
 		return l.loadRSS(ctx, doc, feed)
 	}
-	if doc.FilePath == "" && doc.SourceType == model.SourceTypeMarkdown && doc.ContentMarkdown != "" {
+	if doc.FilePath == "" && (doc.SourceType == model.SourceTypeMarkdown || doc.SourceType == model.SourceTypeWeb) && doc.ContentMarkdown != "" {
 		return LoadedDocument{Markdown: doc.ContentMarkdown}, nil
 	}
 	if doc.FilePath == "" {

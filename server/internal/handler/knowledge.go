@@ -24,6 +24,7 @@ func WithKnowledge(knowledge *service.KnowledgeService, chat ChatStreamer) Works
 		kb := api.Group("/kb")
 		kb.GET("/documents", h.documents)
 		kb.POST("/documents/upload", h.upload)
+		kb.POST("/web", h.addWeb)
 		kb.POST("/rss", h.addRSS)
 		kb.DELETE("/documents/:id", h.deleteDocument)
 		kb.POST("/documents/:id/reindex", h.reindex)
@@ -76,6 +77,15 @@ func (h knowledgeHandler) upload(c *gin.Context) {
 	}
 	defer file.Close()
 	out, err := h.service.Upload(c.Request.Context(), header.Filename, file)
+	knowledgeResponse(c, out, err)
+}
+
+func (h knowledgeHandler) addWeb(c *gin.Context) {
+	input, ok := requestJSON[service.WebInput](c)
+	if !ok {
+		return
+	}
+	out, err := h.service.AddWeb(c.Request.Context(), *input)
 	knowledgeResponse(c, out, err)
 }
 

@@ -101,6 +101,12 @@ export const knowledgeHandlers = {
     indexDocument(document, file)
     return accepted
   },
+  addWeb(input: RestInput<'addWeb'>) {
+    const url = webUrl(input.url)
+    const document = newDocument(input.title?.trim() || url.hostname, 'web', validateDocumentTags(input.tags), url.href)
+    indexDocument(document)
+    return document
+  },
   addRss(input: RssInput) {
     const parsed = webUrl(input.feed_url)
     const tags = validateDocumentTags(input.tags)

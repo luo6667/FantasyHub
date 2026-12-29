@@ -24,6 +24,7 @@ const busy = ref(false)
 const creatingTag = ref(false)
 const classification = ref<DocumentTags>({ category_ids: [], tag_ids: [] })
 const error = ref('')
+const linkImport = computed(() => kind.value === 'rss' || kind.value === 'web')
 const accept = computed(() => kind.value === 'pdf' ? '.pdf,application/pdf' : '.md,.markdown,text/markdown')
 
 function select(type: SourceType) {
@@ -40,8 +41,8 @@ function pick(event: Event) {
 async function submit() {
   if (busy.value || creatingTag.value) return
   error.value = ''
-  if (kind.value === 'rss' ? !isWebUrl(url.value.trim()) : !file.value?.size) {
-    error.value = kind.value === 'rss' ? '请输入有效的 HTTP 或 HTTPS 订阅链接。' : '请选择非空的文档。'
+  if (linkImport.value ? !isWebUrl(url.value.trim()) : !file.value?.size) {
+    error.value = linkImport.value ? '请输入有效的 HTTP 或 HTTPS 链接。' : '请选择非空的文档。'
     return
   }
 
@@ -57,6 +58,11 @@ async function submit() {
 
   busy.value = true
   try {
+    if (kind.value === 'web') {
+      const document = await request('addWeb', { url: url.value.trim(), title: title.value.trim() || undefined, tags })
+      emit('imported', document.title)
+      return
+    }
     const result = kind.value === 'rss'
       ? await request('addRss', { feed_url: url.value.trim(), title: title.value.trim() || undefined, tags })
       : await request('uploadDocument', tags ? { file: file.value!, tags } : file.value!)
@@ -83,13 +89,13 @@ async function submit() {
     <form class="kb-form" novalidate @submit.prevent="submit">
       <div class="kb-pills" role="group" aria-label="导入类型">
         <button v-for="type in sourceTypes" :key="type" type="button" :aria-pressed="type === kind" :disabled="busy" @click="select(type)">
-          {{ sourceNames[type] }}
+          {{ type === 'web' ? '网页链接' : sourceNames[type] }}
         </button>
       </div>
-      <template v-if="kind === 'rss'">
-        <label for="kb-feed-url">RSS 订阅链接</label>
-        <ElInput id="kb-feed-url" v-model="url" type="url" placeholder="https://" :disabled="busy" />
-        <label for="kb-feed-title">订阅名称（选填）</label>
+      <template v-if="linkImport">
+        <label for="kb-feed-url">{{ kind === 'web' ? '文章链接' : 'RSS 订阅链接' }}</label>
+        <ElInput id="kb-feed-url" v-model="url" type="url" @input="error = ''" placeholder="https://" :disabled="busy" />
+        <label for="kb-feed-title">{{ kind === 'web' ? '文章标题（选填）' : '订阅名称（选填）' }}</label>
         <ElInput id="kb-feed-title" v-model="title" :disabled="busy" />
       </template>
       <label v-else :key="kind" class="kb-upload-field">

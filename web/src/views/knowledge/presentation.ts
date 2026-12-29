@@ -1,7 +1,7 @@
 import type { Citation, DocStatus, KnowledgeDocument, SourceType } from '../../types/knowledge'
 
-export const sourceTypes: SourceType[] = ['markdown', 'pdf', 'rss']
-export const sourceNames: Record<SourceType, string> = { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS' }
+export const sourceTypes: SourceType[] = ['markdown', 'pdf', 'web', 'rss']
+export const sourceNames: Record<SourceType, string> = { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS', web: '网页' }
 const statusNames: Record<DocStatus, string> = {
   pending: '待处理', parsing: '解析中', embedding: '向量化中', ready: '已索引', failed: '处理失败',
 }
@@ -17,6 +17,7 @@ export function sourceType(title: string): SourceType {
 
 export function documentMeta(document: KnowledgeDocument) {
   const { source_type, file_size_bytes, chunk_count } = document
+  if (source_type === 'web') return `网页 · ${chunk_count} 个索引片段`
   if (source_type === 'rss') return `RSS · ${chunk_count} 个索引片段`
   const size = file_size_bytes >= 1024 ** 2
     ? `${(file_size_bytes / 1024 ** 2).toFixed(1)} MB`

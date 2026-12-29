@@ -44,12 +44,13 @@ type SourceType string
 const (
 	SourceTypeMarkdown SourceType = "markdown"
 	SourceTypePDF      SourceType = "pdf"
+	SourceTypeWeb      SourceType = "web"
 	SourceTypeRSS      SourceType = "rss"
 )
 
 func (v SourceType) Valid() bool {
 	switch v {
-	case SourceTypeMarkdown, SourceTypePDF, SourceTypeRSS:
+	case SourceTypeMarkdown, SourceTypePDF, SourceTypeRSS, SourceTypeWeb:
 		return true
 	default:
 		return false

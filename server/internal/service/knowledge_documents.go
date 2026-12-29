@@ -19,6 +19,7 @@ import (
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
+	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 )
 
 type KnowledgeService struct {
@@ -28,6 +29,8 @@ type KnowledgeService struct {
 	embeddingModel string
 	now            func() time.Time
 	documentMu     sync.Mutex
+	pages          PageFetcher
+	feeds          FeedFetcher
 }
 
 func NewKnowledgeService(repos *repo.Repositories, jobs *JobDispatcher, files DocumentFiles, embeddingModel string, now func() time.Time) *KnowledgeService {
@@ -132,6 +135,44 @@ func (s *KnowledgeService) Upload(ctx context.Context, filename string, input io
 	return documentView(doc), s.enqueueIngest(ctx, doc.ID, nil)
 }
 
+func (s *KnowledgeService) SetImportSources(pages PageFetcher, feeds FeedFetcher) {
+	s.pages, s.feeds = pages, feeds
+}
+
+type WebInput struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
+func (s *KnowledgeService) AddWeb(ctx context.Context, input WebInput) (KnowledgeDocument, error) {
+	address, host, err := canonicalBookmarkURL(input.URL)
+	if err != nil {
+		return KnowledgeDocument{}, fmt.Errorf("%w: 请输入有效的 HTTP 或 HTTPS 网页链接", ErrInvalidInput)
+	}
+	if s.pages == nil {
+		return KnowledgeDocument{}, fmt.Errorf("%w: 请使用 -workers 启动后端", ErrInvalidInput)
+	}
+	address.Fragment, address.RawFragment = "", ""
+	page, err := s.pages.Fetch(ctx, address.String(), "")
+	if err != nil || strings.TrimSpace(page.Content) == "" {
+		return KnowledgeDocument{}, fmt.Errorf("%w: 未能提取正文，请检查链接是否为可公开访问的文章", ErrInvalidInput)
+	}
+	title := strings.TrimSpace(input.Title)
+	if title == "" {
+		title = bookmarkTitle(page.Title, host)
+	}
+	doc := s.newDocument(uuid.New(), title, model.SourceTypeWeb)
+	doc.SourceURL = address.String()
+	doc.ContentMarkdown = "# " + title + "\n\n" + page.Content
+	doc.FileSizeBytes = int64(len(doc.ContentMarkdown))
+	if err := s.repos.Documents.Create(ctx, &doc); err != nil {
+		return KnowledgeDocument{}, err
+	}
+	return documentView(doc), s.enqueueIngest(ctx, doc.ID, nil)
+}
+
+const invalidFeedMessage = "请输入 RSS 或 Atom 订阅地址。导入文章请切换到「网页链接」。"
+
 type RSSInput struct {
 	FeedURL string `json:"feed_url"`
 	Title   string `json:"title"`
@@ -153,6 +194,15 @@ func (s *KnowledgeService) AddRSS(ctx context.Context, input RSSInput) (RSSFeed,
 	}
 	address.Fragment, address.RawFragment = "", ""
 	feedURL := address.String()
+	if s.feeds == nil {
+		return RSSFeed{}, fmt.Errorf("%w: 请使用 -workers 启动后端", ErrInvalidInput)
+	}
+	if _, err := s.feeds.FetchFeed(ctx, feedURL, "", ""); err != nil {
+		if errors.Is(err, scraper.ErrInvalidFeed) {
+			return RSSFeed{}, fmt.Errorf("%w: %s", ErrInvalidInput, invalidFeedMessage)
+		}
+		return RSSFeed{}, fmt.Errorf("%w: 无法读取订阅源，请检查链接或稍后重试", ErrInvalidInput)
+	}
 	s.documentMu.Lock()
 	defer s.documentMu.Unlock()
 
