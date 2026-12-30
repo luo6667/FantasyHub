@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { ArrowRight, ChevronDown, LibraryBig, Upload } from '@lucide/vue'
+import { ArrowRight, Upload } from '@lucide/vue'
 import { ElDialog, ElMessage } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/message/style/css'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { request } from '../../api'
 import { apiUrl } from '../../api/config'
 import ModelSettings from './ModelSettings.vue'
 import ReviewCategoryPicker from './ReviewCategoryPicker.vue'
 import ReviewKnowledgePoints from './ReviewKnowledgePoints.vue'
+import ReviewSourceSelect from './ReviewSourceSelect.vue'
 import SourceExcerptDialog from '../../components/SourceExcerptDialog.vue'
 import type { EditReviewCard, ReviewCard, ReviewCategory, ReviewRating, ReviewSource } from '../../types/reviews'
 import ReviewDashboard from './ReviewDashboard.vue'
@@ -23,7 +24,7 @@ import { useReviewSession } from './useReviewSession'
 import './reviews.css'
 
 const {
-  sources, filteredSources, sourceRevision, totalCards, stats, sourceId, source, currentSource, filter, query, categories, order,
+  sourceRevision, totalCards, stats, sourceId, source, filter, query, categories, order,
   remaining, current, flipped, completed, loading, busy,
   error, metaError, actionError, notice, refresh, rate, edit, removeCard, move, restart,
 } = useReviewSession()
@@ -42,8 +43,7 @@ const categorySource = shallowRef<ReviewSource>()
 const categoryDraft = ref<ReviewCategory[]>([])
 const savingCategories = ref(false)
 const categoryError = ref('')
-const pointsId = ref('')
-const points = computed(() => sources.value.find((item) => item.doc_id === pointsId.value))
+const points = shallowRef<ReviewSource>()
 const pointsRevision = ref(0)
 watch(() => route.query.action, (action) => { if (action === 'import') openImport() }, { immediate: true })
 
@@ -119,7 +119,7 @@ async function deleteSource() {
   try {
     await request('deleteReviewSource', item.doc_id)
     if (sourceId.value === item.doc_id) sourceId.value = ''
-    if (pointsId.value === item.doc_id) pointsId.value = ''
+    if (points.value?.doc_id === item.doc_id) points.value = undefined
     if (route.query.focus === item.doc_id) {
       const nextQuery = { ...route.query }
       delete nextQuery.focus
@@ -157,7 +157,7 @@ function flip() {
 }
 
 async function navigate(step: 1 | -1) {
-  move(step)
+  await move(step)
   await focusFace()
 }
 
@@ -199,9 +199,9 @@ async function deleteEditedCard() {
   ElMessage.success('卡片已删除')
 }
 
-function openExcerpt(card = current.value) {
+function openExcerpt(card: ReviewCard | undefined = current.value) {
   if (!card?.chunk_id) return
-  const title = sources.value.find((item) => item.doc_id === card.doc_id)?.title ?? '复习资料'
+  const title = current.value?.doc_id === card.doc_id ? current.value.source_title : points.value?.title ?? source.value?.title ?? '复习资料'
   excerpt.value = {
     chunk_id: card.chunk_id, doc_title: title, heading_path: card.heading_path,
     original: apiUrl('/reviews/sources/' + card.doc_id + '/original'),
@@ -250,7 +250,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
       @filter="filter = $event"
       @import="openImport"
       @categories-edit="editCategories"
-      @points="pointsId = $event"
+      @points="points = $event"
       @retry="retryImport"
       @delete="askDelete"
     />
@@ -260,14 +260,8 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
         <div><h1 id="page-title">复习卡片</h1><p>根据遗忘曲线安排下一次复习</p></div>
         <div class="rv-heading-actions">
           <ModelSettings />
-          <label class="rv-source-select">
-            <LibraryBig :size="17" aria-hidden="true" />
-            <select v-model="sourceId" aria-label="选择复习来源" :disabled="busy" :title="source?.title">
-              <option value="">全部来源 · {{ totalCards }} 张</option>
-              <option v-for="item in filteredSources" :key="item.doc_id" :value="item.doc_id">{{ item.title }}</option>
-            </select>
-            <ChevronDown :size="15" aria-hidden="true" />
-          </label>
+          <ReviewSourceSelect v-model="sourceId" :source="source" :total="totalCards" :filter="filter"
+            :categories="categories" :revision="sourceRevision" :disabled="busy" />
         </div>
       </header>
 
@@ -282,7 +276,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
             v-if="current"
             type="button"
             class="rv-link rv-skip"
-            :disabled="remaining.length < 2 || busy"
+            :disabled="remaining < 2 || busy || loading"
             @click="navigate(1)"
           >跳过本卡 <ArrowRight :size="15" aria-hidden="true" /></button>
         </div>
@@ -301,7 +295,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
               ref="flashcard"
               :pressed-rating="pressedRating"
               :card="current"
-              :source="currentSource"
+              :source-title="current.source_title"
               :flipped="flipped"
               :busy="busy"
               :loading="loading"
@@ -318,7 +312,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
           <h2>{{ completed ? '这一轮已完成' : query.trim() ? '没有匹配的卡片' : filter === 'due' ? '暂无待复习卡片' : '暂无复习卡片' }}</h2>
           <p v-if="source">{{ source.title }}</p>
           <button v-if="query.trim()" type="button" class="rv-button" @click="query = ''">清除搜索</button>
-          <button v-else-if="completed && filter !== 'due'" type="button" class="rv-button" @click="restart">开始新一轮</button>
+          <button v-else-if="completed" type="button" class="rv-button" @click="restart">开始新一轮</button>
           <button v-else-if="filter !== 'all' || sourceId || categories.length" type="button" class="rv-button" @click="sourceId = ''; filter = 'all'; categories = []">查看全部卡片</button>
         </div>
       </div>
@@ -380,12 +374,12 @@ onUnmounted(() => window.removeEventListener('keydown', shortcuts))
       </div>
     </ElDialog>
     <ReviewKnowledgePoints v-if="points" :source="points" :revision="pointsRevision"
-      @close="pointsId = ''" @edit="editor = $event" @excerpt="openExcerpt" />
+      @close="points = undefined" @edit="editor = $event" @excerpt="openExcerpt" />
     <ReviewEditor v-if="editor" :card="editor" :save="saveEdit" :remove="deleteEditedCard" @close="editor = undefined" />
     <SourceExcerptDialog v-if="excerpt" :source="excerpt" :original="excerpt.original" @close="excerpt = undefined" />
     <ElDialog v-model="recordsOpen" title="最近复习记录" width="min(34rem, calc(100vw - 2rem))" append-to-body>
       <ReviewRecords :records="stats?.recent_reviews ?? []" />
     </ElDialog>
-    <ReviewSummary v-if="summaryOpen" :sources="sources" @close="summaryOpen = false" />
+    <ReviewSummary v-if="summaryOpen" @close="summaryOpen = false" />
   </div>
 </template>

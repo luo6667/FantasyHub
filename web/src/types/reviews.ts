@@ -53,6 +53,30 @@ export interface ReviewCard extends ReviewSchedule {
   last_reviewed_at: string | null
 }
 
+export interface ReviewRoundQuery extends ReviewQueueQuery {
+  order?: ReviewOrder
+  categories?: ReviewCategory[]
+  q?: string
+  round_id?: string
+  cursor?: number
+  direction?: 'next' | 'previous'
+}
+
+export interface ReviewRoundCard extends ReviewCard {
+  position: number
+  source_title: string
+}
+
+export interface ReviewRound {
+  round_id: string
+  items: ReviewRoundCard[]
+  total: number
+  available: number
+  completed: number
+  before: boolean
+  after: boolean
+}
+
 export type EditReviewCard = Partial<Pick<ReviewCard, 'question' | 'answer' | 'tags'>> & {
   mastery_state?: 'mastered'
 }

@@ -4,18 +4,15 @@ import { useServerPage } from '../../composables/useServerPage'
 import { Search } from '@lucide/vue'
 import { ElDialog, ElInput } from 'element-plus'
 import 'element-plus/es/components/input/style/css'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { request } from '../../api'
-import type { ReviewSource } from '../../types/reviews'
 import { errorText } from './presentation'
 
-const props = defineProps<{ sources: ReviewSource[] }>()
 const emit = defineEmits<{ close: [] }>()
 const tableViewport = ref<HTMLElement>()
 const order = ref<'desc' | 'asc'>('desc')
 const query = ref('')
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
-const sourceTitles = computed(() => new Map(props.sources.map((source) => [source.doc_id, source.title])))
 const { rows: visible, page, pages: pageCount, loading, error, reload } = useServerPage(
   (params, signal) => request('reviewCardPage', { ...params, order: order.value === 'desc' ? 'count_desc' : 'count_asc' }, { signal }),
   { size: 40, query: () => query.value, filters: () => order.value },
@@ -67,7 +64,7 @@ function reviewedDate(value: string | null) {
             <tr v-for="card in visible" :key="card.id">
               <td>
                 <strong>{{ card.question }}</strong>
-                <small v-if="sourceTitles.has(card.doc_id)">{{ sourceTitles.get(card.doc_id) }}</small>
+                <small v-if="card.source_title">{{ card.source_title }}</small>
               </td>
               <td>{{ card.review_count }} 次</td>
               <td>{{ reviewedDate(card.last_reviewed_at) }}</td>

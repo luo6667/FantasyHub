@@ -110,6 +110,14 @@ func (s *BookmarkService) List(ctx context.Context, query BookmarkQuery) ([]Book
 			return nil, err
 		}
 	}
+	if s.repos.Pages != nil && query.LimitPerGroup > 0 {
+		rows, err := s.repos.Pages.BookmarkPreviews(ctx, query.Purpose, query.Search, query.LimitPerGroup)
+		out := make([]BookmarkView, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, bookmarkView(row))
+		}
+		return out, err
+	}
 	rows, err := s.rows.List(ctx)
 	if err != nil {
 		return nil, err
@@ -141,13 +149,8 @@ func (s *BookmarkService) Groups(ctx context.Context) (BookmarkGroups, error) {
 	if err != nil {
 		return BookmarkGroups{}, err
 	}
-	rows, err := s.rows.List(ctx)
-	if err != nil {
-		return BookmarkGroups{}, err
-	}
-	sortBookmarks(rows)
 	out := BookmarkGroups{
-		Stats:  BookmarkStats{GroupCount: len(categories), Total: len(rows)},
+		Stats:  BookmarkStats{GroupCount: len(categories)},
 		Groups: make([]BookmarkGroup, 0, len(categories)),
 	}
 	index := make(map[model.Purpose]int, len(categories))
@@ -156,6 +159,35 @@ func (s *BookmarkService) Groups(ctx context.Context) (BookmarkGroups, error) {
 		out.Groups = append(out.Groups, BookmarkGroup{BookmarkCategoryView: bookmarkCategoryView(category), Items: []BookmarkView{}})
 	}
 	cutoff := s.now().Add(-7 * 24 * time.Hour)
+	if s.repos.Pages != nil {
+		counts, err := s.repos.Pages.BookmarkCounts(ctx, cutoff)
+		if err != nil {
+			return BookmarkGroups{}, err
+		}
+		for _, count := range counts {
+			out.Stats.Total += count.Total
+			out.Stats.WeekNew += count.WeekNew
+			if i, ok := index[count.Purpose]; ok {
+				out.Groups[i].Count = count.Total
+			}
+		}
+		rows, err := s.repos.Pages.BookmarkPreviews(ctx, "", "", 3)
+		if err != nil {
+			return BookmarkGroups{}, err
+		}
+		for _, row := range rows {
+			if i, ok := index[row.Purpose]; ok {
+				out.Groups[i].Items = append(out.Groups[i].Items, bookmarkView(row))
+			}
+		}
+		return out, nil
+	}
+	rows, err := s.rows.List(ctx)
+	if err != nil {
+		return BookmarkGroups{}, err
+	}
+	sortBookmarks(rows)
+	out.Stats.Total = len(rows)
 	for _, row := range rows {
 		if !row.CreatedAt.Before(cutoff) {
 			out.Stats.WeekNew++

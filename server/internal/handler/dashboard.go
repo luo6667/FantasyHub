@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"mime"
 	"net/http"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/luo6667/fantasy-hub/server/internal/model"
+	"github.com/luo6667/fantasy-hub/server/internal/repo"
 	"github.com/luo6667/fantasy-hub/server/internal/response"
 	"github.com/luo6667/fantasy-hub/server/internal/service"
 )
@@ -24,6 +26,11 @@ func WithDashboard(reports *service.ReportService, reviews *service.ReviewServic
 
 func registerReports(routes *gin.RouterGroup, reports *service.ReportService) {
 	routes.GET("", func(c *gin.Context) {
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.ReportIssue], bool, error) {
+			return reports.Page(c.Request.Context(), page)
+		}) {
+			return
+		}
 		out, err := reports.List(c.Request.Context())
 		out = slices.DeleteFunc(out, func(issue service.ReportIssue) bool {
 			return !containsSearch(c.Query("q"), issue.IssueKey, strconv.Itoa(issue.IssueNo))
@@ -31,14 +38,17 @@ func registerReports(routes *gin.RouterGroup, reports *service.ReportService) {
 		listResponse(c, out, err, nil)
 	})
 	routes.GET("/latest", func(c *gin.Context) {
-		out, err := reports.Get(c.Request.Context(), "")
-		reportDetail(c, out, err)
+		reportDetail(c, reports, "")
 	})
 	routes.GET("/:issue_key", func(c *gin.Context) {
-		out, err := reports.Get(c.Request.Context(), c.Param("issue_key"))
-		reportDetail(c, out, err)
+		reportDetail(c, reports, c.Param("issue_key"))
 	})
 	routes.GET("/:issue_key/trending", func(c *gin.Context) {
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.RankedTrend], bool, error) {
+			return reports.TrendPage(c.Request.Context(), c.Param("issue_key"), c.Query("language"), page)
+		}) {
+			return
+		}
 		out, err := reports.Get(c.Request.Context(), c.Param("issue_key"))
 		if err != nil {
 			writeServiceError(c, err)
@@ -62,6 +72,11 @@ func registerReports(routes *gin.RouterGroup, reports *service.ReportService) {
 		listResponse(c, rows, nil, nil)
 	})
 	routes.GET("/:issue_key/recommendations", func(c *gin.Context) {
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.ReportRecommendation], bool, error) {
+			return reports.RecommendationPage(c.Request.Context(), c.Param("issue_key"), page)
+		}) {
+			return
+		}
 		out, err := reports.Get(c.Request.Context(), c.Param("issue_key"))
 		items := slices.DeleteFunc(out.Recommendations, func(item service.ReportRecommendation) bool {
 			return !containsSearch(c.Query("q"), item.Title, item.Desc, item.Lang)
@@ -125,8 +140,19 @@ func registerReviews(routes *gin.RouterGroup, reviews *service.ReviewService) {
 			serviceResponse(c, out, err)
 		}
 	})
+	routes.GET("/sources/:id", func(c *gin.Context) {
+		if id, ok := pathID(c); ok {
+			out, err := reviews.Source(c.Request.Context(), id)
+			serviceResponse(c, out, err)
+		}
+	})
 	routes.GET("/sources/:id/points", func(c *gin.Context) {
 		if id, ok := pathID(c); ok {
+			if databasePage(c, func(page repo.PageRequest) (repo.Page[service.ReviewCardView], bool, error) {
+				return reviews.PointPage(c.Request.Context(), id, page)
+			}) {
+				return
+			}
 			out, err := reviews.Points(c.Request.Context(), id)
 			out = slices.DeleteFunc(out, func(card service.ReviewCardView) bool { return !containsSearch(c.Query("q"), card.Question) })
 			listResponse(c, out, err, nil)
@@ -152,6 +178,11 @@ func registerReviews(routes *gin.RouterGroup, reviews *service.ReviewService) {
 	})
 
 	routes.GET("/sources", func(c *gin.Context) {
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.ReviewSource], bool, error) {
+			return reviews.SourcePage(c.Request.Context(), c.Query("filter"), c.QueryArray("categories[]"), page)
+		}) {
+			return
+		}
 		out, err := reviews.Sources(c.Request.Context())
 		if c.Request.URL.Query().Has("page") {
 			out, err = filterReviewSources(c, reviews, out, err)
@@ -178,6 +209,11 @@ func registerReviews(routes *gin.RouterGroup, reviews *service.ReviewService) {
 			serviceResponse(c, out, err)
 			return
 		}
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.ReviewCardView], bool, error) {
+			return reviews.QueuePage(c.Request.Context(), id, c.Query("filter"), page)
+		}) {
+			return
+		}
 		out, err := reviews.Queue(c.Request.Context(), id, c.Query("filter"))
 		if err == nil && query != "" {
 			docs, docErr := reviews.Sources(c.Request.Context())
@@ -195,16 +231,44 @@ func registerReviews(routes *gin.RouterGroup, reviews *service.ReviewService) {
 		}
 		listResponse(c, out, err, nil)
 	})
+	routes.GET("/round", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		var selection repo.ReviewSelection
+		var cursor repo.ReviewRoundCursor
+		for _, field := range []struct {
+			key string
+			id  *uuid.UUID
+		}{{"doc_id", &selection.DocID}, {"round_id", &cursor.RoundID}} {
+			if raw := c.Query(field.key); raw != "" {
+				parsed, err := uuid.Parse(raw)
+				if err != nil || parsed == uuid.Nil {
+					response.Error(c, http.StatusBadRequest, response.CodeInvalidParameter, "invalid "+field.key)
+					return
+				}
+				*field.id = parsed
+			}
+		}
+		position, positionErr := strconv.Atoi(c.DefaultQuery("cursor", "0"))
+		if positionErr != nil || position < 0 || (cursor.RoundID == uuid.Nil && position != 0) {
+			response.Error(c, http.StatusBadRequest, response.CodeInvalidParameter, "invalid queue cursor")
+			return
+		}
+		cursor.Position, cursor.Limit, cursor.Backward = position, 16, c.Query("direction") == "previous"
+		selection.Filter, selection.Search, selection.Categories = c.Query("filter"), c.Query("q"), c.QueryArray("categories[]")
+		out, err := reviews.Round(c.Request.Context(), selection, cursor, c.Query("order"))
+		serviceResponse(c, out, err)
+	})
 	routes.POST("/:id/rate", func(c *gin.Context) {
 		id, ok := pathID(c)
 		if !ok {
 			return
 		}
 		if input, ok := requestJSON[struct {
-			Rating model.ReviewRating `json:"rating"`
+			Rating  model.ReviewRating `json:"rating"`
+			RoundID uuid.UUID          `json:"round_id"`
 		}](c); ok {
-			out, err := reviews.Rate(c.Request.Context(), id, input.Rating)
-			serviceResponse(c, out, err)
+			out, err := reviews.RateInRound(c.Request.Context(), id, input.Rating, input.RoundID)
+			reviewMutationResponse(c, out, err)
 		}
 	})
 	routes.DELETE("/:id", func(c *gin.Context) {
@@ -219,7 +283,7 @@ func registerReviews(routes *gin.RouterGroup, reviews *service.ReviewService) {
 		}
 		if patch, ok := requestJSON[service.ReviewPatch](c); ok {
 			out, err := reviews.Edit(c.Request.Context(), id, *patch)
-			serviceResponse(c, out, err)
+			reviewMutationResponse(c, out, err)
 		}
 	})
 	routes.GET("/stats", func(c *gin.Context) {
@@ -274,7 +338,15 @@ func aiProject(repo service.TrendingRepo) bool {
 	return slices.ContainsFunc(repo.Tags, aiProjectTag.MatchString)
 }
 
-func reportDetail(c *gin.Context, report service.ReportView, err error) {
+func reportDetail(c *gin.Context, reports *service.ReportService, issue string) {
+	if c.Query("compact") == "true" {
+		compact, handled, err := reports.GetCompact(c.Request.Context(), issue)
+		if handled {
+			serviceResponse(c, compact, err)
+			return
+		}
+	}
+	report, err := reports.Get(c.Request.Context(), issue)
 	if err != nil || c.Query("compact") != "true" {
 		serviceResponse(c, report, err)
 		return
@@ -288,9 +360,13 @@ func reportDetail(c *gin.Context, report service.ReportView, err error) {
 	hasAI := slices.ContainsFunc(report.TrendingRepos, aiProject)
 	report.TrendingRepos = []service.TrendingRepo{}
 	report.Recommendations = []service.ReportRecommendation{}
-	response.OK(c, struct {
-		service.ReportView
-		ProjectLanguages []string `json:"project_languages"`
-		HasAIProjects    bool     `json:"has_ai_projects"`
-	}{report, languages, hasAI})
+	response.OK(c, service.CompactReport{ReportView: report, ProjectLanguages: languages, HasAIProjects: hasAI})
+}
+
+func reviewMutationResponse(c *gin.Context, out any, err error) {
+	if errors.Is(err, repo.ErrConflict) {
+		response.Error(c, http.StatusConflict, response.CodeConflict, "卡片已处理，或当前复习轮次已过期")
+		return
+	}
+	serviceResponse(c, out, err)
 }

@@ -1,6 +1,7 @@
+import { ApiError } from '../api/errors'
 import type { RestInput } from '../types/rest'
-import type { MasteryState, ReviewCard, ReviewQueueQuery, ReviewRating, ReviewRecord, ReviewSchedule, ReviewSource, ReviewStats } from '../types/reviews'
-import { dayMs, findItem, invalid, timestamp } from './utils'
+import type { MasteryState, ReviewCard, ReviewQueueQuery, ReviewRating, ReviewRecord, ReviewRound, ReviewRoundQuery, ReviewSchedule, ReviewSource, ReviewStats } from '../types/reviews'
+import { dayMs, findItem, invalid, matches, mockId, timestamp } from './utils'
 
 export const documents: ReviewSource[] = []
 const reviewCards: ReviewCard[] = []
@@ -19,8 +20,56 @@ function cardById(id: string) {
   return findItem(reviewCards, (item) => item.id === id, '复习卡片')
 }
 
+const rounds = new Map<string, { ids: string[]; consumed: Set<string>; available: number }>()
+
+function consume(roundId: string | undefined, cardId: string) {
+  if (!roundId) return
+  const round = rounds.get(roundId)
+  if (!round?.ids.includes(cardId) || round.consumed.has(cardId)) throw new ApiError('卡片已处理', 40901, 409)
+  round.consumed.add(cardId)
+}
+
 export const reviewHandlers = {
   reviewSources() { return documents },
+  reviewSource(id: string) { return findItem(documents, (source) => source.doc_id === id, '复习资料') },
+  reviewRound(query: ReviewRoundQuery): ReviewRound {
+    const id = query.round_id ?? mockId()
+    if (!query.round_id) {
+      const categories = query.categories ?? []
+      const titles = new Map(documents.filter((doc) => !categories.length || categories.some((tag) => doc.categories.includes(tag)))
+        .map((doc) => [doc.doc_id, doc.title]))
+      const available = reviewHandlers.reviewQueue({ filter: query.filter }).filter((card) => titles.has(card.doc_id))
+      const ids = available.filter((card) => (!query.doc_id || query.doc_id === card.doc_id) &&
+        matches(query.q, titles.get(card.doc_id) ?? '', card.question, card.answer, ...card.tags)).map((card) => card.id)
+      if (query.order === 'random') {
+        for (let index = ids.length - 1; index > 0; index--) {
+          const swap = Math.floor(Math.random() * (index + 1))
+          ;[ids[index], ids[swap]] = [ids[swap], ids[index]]
+        }
+      }
+      if (rounds.size >= 100) {
+        const oldest = rounds.keys().next().value
+        if (oldest) rounds.delete(oldest)
+      }
+      rounds.set(id, { ids, consumed: new Set(), available: available.length })
+    }
+    const round = rounds.get(id)
+    if (!round) throw new ApiError('复习队列已过期', 40401, 404)
+    const byID = new Map(reviewCards.map((card) => [card.id, card]))
+    const rows = round.ids.flatMap((cardId, index) => {
+      const card = byID.get(cardId)
+      return card && !round.consumed.has(cardId)
+        ? [{ ...card, position: index + 1, source_title: reviewHandlers.reviewSource(card.doc_id).title }] : []
+    })
+    const cursor = query.cursor ?? 0
+    const items = query.direction === 'previous'
+      ? rows.filter((row) => !cursor || row.position < cursor).slice(-16)
+      : rows.filter((row) => row.position > cursor).slice(0, 16)
+    return { round_id: id, items, available: round.available, total: rows.length,
+      completed: [...round.consumed].filter((cardId) => byID.has(cardId)).length,
+      before: Boolean(items.length && rows[0].position < items[0].position),
+      after: Boolean(items.length && rows.at(-1)!.position > items.at(-1)!.position) }
+  },
   deleteReviewSource(id: string) {
     const document = findItem(documents, (item) => item.doc_id === id, '复习资料')
     documents.splice(documents.indexOf(document), 1)
@@ -60,9 +109,10 @@ export const reviewHandlers = {
       return card.mastery_state === filter
     }).sort((a, b) => a.next_review_at.localeCompare(b.next_review_at))
   },
-  rateCard({ id, body: { rating } }: RestInput<'rateCard'>): ReviewSchedule {
+  rateCard({ id, body: { rating, round_id } }: RestInput<'rateCard'>): ReviewSchedule {
     if (!Object.hasOwn(daysForRating, rating)) invalid('评分无效')
     const card = cardById(id)
+    consume(round_id, id)
     const interval_days = daysForRating[rating]
     const mastery_state = stateForRating[rating]
     const next_review_at = timestamp(interval_days * dayMs)
@@ -77,6 +127,7 @@ export const reviewHandlers = {
     if (body.mastery_state !== undefined && body.mastery_state !== 'mastered') invalid('掌握状态无效')
     if (body.question !== undefined && !body.question.trim()) invalid('问题不能为空')
     if (body.answer !== undefined && !body.answer.trim()) invalid('答案不能为空')
+    if (body.mastery_state === 'mastered') consume(body.round_id, id)
     if (body.question !== undefined) card.question = body.question.trim()
     if (body.answer !== undefined) card.answer = body.answer.trim()
     if (body.tags !== undefined) card.tags = [...new Set(body.tags.map((tag) => tag.trim()).filter(Boolean))]

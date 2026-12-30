@@ -71,7 +71,8 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/api/reviews/sources` | 按资料返回手动标签及各状态的卡片数量 |
-| `GET` | `/api/reviews/queue` | 今日待复习队列。Query：`doc_id`（可选）、`filter`（`all/due/learning/mastered`） |
+| `GET` | `/api/reviews/queue` | 兼容队列及复习汇总。接受 `doc_id`、`filter`、`q`。复习汇总传 `order=count_desc` 或 `order=count_asc` 及页码，返回复习次数、最后复习时间和资料名称 |
+| `GET` | `/api/reviews/round` | 开始一轮或按游标读取一批卡片 |
 | `POST` | `/api/reviews/:id/rate` | 三档评分。Body：`{rating: "forgot"|"vague"|"remembered"}`，返回更新后的 `next_review_at`、`interval_days`、`mastery_state` |
 | `PATCH` | `/api/reviews/:id` | 编辑卡片问答、主题标签或掌握状态。传入 `tags: []` 可清空主题标签 |
 | `GET` | `/api/reviews/stats` | 记忆掌握分布环图（`mastered/learning/fading/new`）、遗忘曲线点位、最近复习记录、今日进度 |
@@ -82,6 +83,7 @@
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
+| GET | `/api/reviews/sources/:id` | 按 ID 读取单份资料及各状态卡片数 |
 | POST | `/api/reviews/sources/upload` | 上传 multipart 字段 `file`，接受 PDF 和 Markdown，可附带多个 `categories` 字段 |
 | PATCH | `/api/reviews/sources/:id/categories` | 设置资料手动标签，`categories: []` 清空 |
 | DELETE | `/api/reviews/sources/:id` | 删除资料、原文片段、卡片和复习记录 |
@@ -89,6 +91,10 @@
 | GET | `/api/reviews/sources/:id/points` | 按原文顺序返回该资料的问答卡片 |
 | GET | `/api/reviews/sources/:id/original` | 打开原文件 |
 | GET | `/api/reviews/excerpts/:id` | 获取原文片段和 PDF 页码 |
+
+复习资料分页接受 `filter`、重复的 `categories[]`、`q` 和 `focus`。搜索匹配资料标题或符合当前状态条件的卡片。
+
+`/api/reviews/round` 首次请求可传 `doc_id`、`filter`、`categories[]`、`q` 和 `order`（`normal` 或 `random`）。返回 `round_id`、最多 16 条 `items`（带 `position` 和 `source_title`）、本轮剩余数 `total`、当前条件下全部来源的卡片数 `available`、已完成数 `completed` 和前后批次标记 `before`、`after`。续取使用 `round_id`、当前边界卡片的 `position` 作为 `cursor`，以及 `direction`（`next` 或 `previous`）。游标取边界之外，`cursor=0` 可从头或从尾读取。评分或标记掌握时可传 `round_id`，服务端会同时消费本轮卡片。对已消费卡片再次评分返回 HTTP 409。
 
 支持的资料标签为 `frontend`、`backend`、`database`、`ai_agent`、`engineering`、`other`。
 

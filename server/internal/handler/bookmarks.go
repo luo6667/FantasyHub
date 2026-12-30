@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/luo6667/fantasy-hub/server/internal/model"
+	"github.com/luo6667/fantasy-hub/server/internal/repo"
 	"github.com/luo6667/fantasy-hub/server/internal/response"
 	"github.com/luo6667/fantasy-hub/server/internal/service"
 )
@@ -25,6 +26,11 @@ func registerBookmarks(routes *gin.RouterGroup, bookmarks *service.BookmarkServi
 				return
 			}
 			query.LimitPerGroup = limit
+		}
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.BookmarkView], bool, error) {
+			return bookmarks.BookmarkPage(c.Request.Context(), query, page)
+		}) {
+			return
 		}
 		items, err := bookmarks.List(c.Request.Context(), query)
 		listResponse(c, items, err, func(item service.BookmarkView) string { return item.ID.String() })
@@ -65,6 +71,11 @@ func registerBookmarks(routes *gin.RouterGroup, bookmarks *service.BookmarkServi
 		response.OK(c, nil)
 	})
 	routes.GET("/tags", func(c *gin.Context) {
+		if databasePage(c, func(page repo.PageRequest) (repo.Page[repo.BookmarkTagCount], bool, error) {
+			return bookmarks.TagPage(c.Request.Context(), page)
+		}) {
+			return
+		}
 		tags, err := bookmarks.Tags(c.Request.Context())
 		if err != nil {
 			writeServiceError(c, err)

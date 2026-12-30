@@ -49,6 +49,7 @@ func postgresRepositories(db *gorm.DB, inTransaction bool) *Repositories {
 				return work(postgresRepositories(tx, true))
 			})
 		},
+		Pages:              &PostgresPages{db},
 		Bookmarks:          postgresRows[model.Bookmark]{db, inTransaction},
 		BookmarkCategories: postgresRows[model.BookmarkCategory]{db, inTransaction},
 		BookmarkTags:       postgresRows[model.BookmarkTag]{db, inTransaction},

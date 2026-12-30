@@ -11,6 +11,7 @@ const (
 	CodeOK               = 0
 	CodeInvalidParameter = 40001
 	CodeNotFound         = 40401
+	CodeConflict         = 40901
 	CodeInternal         = 50001
 	CodeUpstream         = 50301
 )

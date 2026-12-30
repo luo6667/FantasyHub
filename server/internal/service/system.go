@@ -100,16 +100,11 @@ func (s *SystemService) BroadcastSyncStatus(ctx context.Context) error {
 
 func (s *SystemService) CatchUp(ctx context.Context) (CatchUpResult, error) {
 	now := s.opts.Now()
-	cards, err := s.repos.ReviewCards.List(ctx)
+	count, err := s.dueReviewCount(ctx, now)
 	if err != nil {
 		return CatchUpResult{}, err
 	}
-	result := CatchUpResult{Triggered: []mq.EventType{}}
-	for _, card := range cards {
-		if reviewDue(card, now) {
-			result.DueReviewCount++
-		}
-	}
+	result := CatchUpResult{Triggered: []mq.EventType{}, DueReviewCount: count}
 
 	taskErr := s.catchUpJobs(ctx, now, &result)
 	var notifyErr error
@@ -120,6 +115,23 @@ func (s *SystemService) CatchUp(ctx context.Context) (CatchUpResult, error) {
 		_ = s.BroadcastSyncStatus(ctx)
 	}
 	return result, errors.Join(taskErr, notifyErr)
+}
+
+func (s *SystemService) dueReviewCount(ctx context.Context, now time.Time) (int, error) {
+	if s.repos.Pages != nil {
+		return s.repos.Pages.DueReviewCount(ctx, now)
+	}
+	cards, err := s.repos.ReviewCards.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, card := range cards {
+		if reviewDue(card, now) {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func (s *SystemService) catchUpJobs(ctx context.Context, now time.Time, result *CatchUpResult) (err error) {

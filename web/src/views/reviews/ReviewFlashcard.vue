@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ArrowRight, BookOpenText, Eye, FileText, Lightbulb, Pencil, RotateCcw, SquareCheck } from '@lucide/vue'
 import { ref } from 'vue'
-import type { ReviewCard, ReviewRating, ReviewSource } from '../../types/reviews'
+import type { ReviewCard, ReviewRating } from '../../types/reviews'
 import { difficultyLabels, masteryInfo, ratings } from './presentation'
 
 defineProps<{
   card: ReviewCard
-  source?: ReviewSource
+  sourceTitle?: string
   flipped: boolean
   busy: boolean
   loading: boolean
@@ -30,7 +30,7 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
     <article class="rv-flashcard" :data-card-id="card.id" :data-flipped="flipped" aria-label="当前复习卡片">
       <header class="rv-card-meta">
         <div>
-          <span v-if="source" class="rv-pill rv-card-source" :title="source.title"><FileText :size="14" aria-hidden="true" />{{ source.title }}</span>
+          <span v-if="sourceTitle" class="rv-pill rv-card-source" :title="sourceTitle"><FileText :size="14" aria-hidden="true" />{{ sourceTitle }}</span>
           <span v-if="card.heading_path" class="rv-pill">{{ card.heading_path }}</span>
           <span v-for="(tag, index) in card.tags" :key="index" class="rv-pill rv-tag">{{ tag }}</span>
         </div>
@@ -64,7 +64,7 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
         <p>{{ card.answer }}</p>
         <div>
           <button v-if="card.chunk_id" type="button" class="rv-link" @click="$emit('source')">
-            <FileText :size="14" aria-hidden="true" /> {{ source?.title || '查看引用原文' }}
+            <FileText :size="14" aria-hidden="true" /> {{ sourceTitle || '查看引用原文' }}
           </button>
           <span><Eye :size="15" aria-hidden="true" /> 已看过答案</span>
         </div>

@@ -2,9 +2,11 @@
 import { ElDialog, ElInput } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
+import ListPager from '../../components/ListPager.vue'
+import { useServerPage } from '../../composables/useServerPage'
 import { request } from '../../api'
-import type { Bookmark, BookmarkCategory, BookmarkTag, Purpose } from '../../types/bookmarks'
+import type { Bookmark, BookmarkCategory } from '../../types/bookmarks'
 import { asWebUrl, errorMessage } from './catalog'
 
 const props = defineProps<{ item?: Bookmark; categories: BookmarkCategory[] }>()
@@ -14,25 +16,14 @@ const link = ref(props.item?.url ?? '')
 const title = ref(props.item?.title ?? '')
 const purpose = ref(props.item?.purpose ?? '')
 const tags = ref(props.item?.tags ?? [])
-const catalog = ref<BookmarkTag[]>([])
-const loadingTags = ref(true)
-const tagError = ref('')
+const filterTags = ref('')
 const newTag = ref('')
 const creatingTag = ref(false)
-const choices = computed(() => [...new Set([...catalog.value.map(({ name }) => name), ...tags.value])])
-
-async function loadTags() {
-  loadingTags.value = true
-  tagError.value = ''
-  try {
-    catalog.value = await request('listBookmarkTags', undefined)
-  } catch (problem) {
-    tagError.value = errorMessage(problem, '标签加载失败')
-  } finally {
-    loadingTags.value = false
-  }
-}
-onMounted(loadTags)
+const tagError = ref('')
+const { rows: catalog, page: tagPage, pages: tagPages, loading: loadingTags, error: catalogError, reload: loadTags } = useServerPage(
+  (params, signal) => request('bookmarkTagPage', params, { signal }), { query: () => filterTags.value, size: 24 },
+)
+const choices = computed(() => [...new Set([...tags.value, ...catalog.value.map(({ name }) => name)])])
 
 function toggleTag(name: string) {
   tags.value = tags.value.includes(name) ? tags.value.filter((tag) => tag !== name) : [...tags.value, name]
@@ -46,7 +37,7 @@ async function addTag() {
   try {
     if (!choices.value.includes(name)) await request('saveBookmarkTag', { name })
     if (!tags.value.includes(name)) tags.value = [...tags.value, name]
-    if (!catalog.value.some((tag) => tag.name === name)) catalog.value = [...catalog.value, { name, count: 0 }]
+    void loadTags()
     newTag.value = ''
   } catch (problem) {
     tagError.value = errorMessage(problem, '新建标签失败')
@@ -136,14 +127,17 @@ async function save() {
       </div>
       <fieldset class="bookmark-field" :disabled="saving || creatingTag">
         <legend>标签（选填）</legend>
+        <ElInput v-model="filterTags" aria-label="搜索已有标签" placeholder="搜索已有标签…" clearable />
         <div v-if="choices.length" class="bookmark-tag-picker">
           <button v-for="name in choices" :key="name" type="button" class="bookmark-control"
             :aria-pressed="tags.includes(name)" @click="toggleTag(name)">{{ name }}</button>
         </div>
         <p v-if="loadingTags" role="status">正在加载标签…</p>
-        <div v-else-if="tagError" class="bookmark-form-error" role="alert">
-          {{ tagError }} <button type="button" class="bookmark-control" @click="loadTags">重试</button>
+        <div v-else-if="catalogError" class="bookmark-form-error" role="alert">
+          {{ errorMessage(catalogError, '标签加载失败') }} <button type="button" class="bookmark-control" @click="loadTags">重试</button>
         </div>
+        <ListPager v-model="tagPage" :pages="tagPages" label="可选标签分页" />
+        <p v-if="tagError" class="bookmark-form-error" role="alert">{{ tagError }}</p>
         <div class="bookmark-tag-add">
           <ElInput v-model="newTag" aria-label="新标签名称" placeholder="新标签名称" maxlength="80" @keydown.enter.prevent="addTag" />
           <button type="button" class="bookmark-control" :disabled="!newTag.trim()" @click="addTag">添加标签</button>

@@ -1,7 +1,7 @@
 import type { Bookmark, BookmarkCategory, BookmarkCategoryInput, BookmarkGroups, BookmarkQuery, BookmarkTag, CreateBookmark, EditBookmark } from './bookmarks'
 import type { ReportIssue, SaveRecommendation, WeeklyReport, TrendingRepo, Recommendation } from './reports'
 import type {
-  EditReviewCard, ReviewCard, ReviewCategory, ReviewExcerpt, ReviewQueueQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
+  EditReviewCard, ReviewCard, ReviewCategory, ReviewExcerpt, ReviewQueueQuery, ReviewRound, ReviewRoundQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
 } from './reviews'
 import type { CatchUpResult, GlobalSearch, QueuedJob, SyncStatus } from './system'
 
@@ -24,7 +24,7 @@ export interface RestOperations {
   trendingPage: Operation<PageQuery & { issue: string; language: string }, ListPage<{ item: TrendingRepo; rank: number }>>
   recommendationPage: Operation<PageQuery & { issue: string }, ListPage<Recommendation>>
   reportPage: Operation<PageQuery, ListPage<ReportIssue>>
-  reviewCardPage: Operation<PageQuery & { order: 'count_desc' | 'count_asc' }, ListPage<Pick<ReviewCard, 'id' | 'doc_id' | 'question' | 'review_count' | 'last_reviewed_at'>>>
+  reviewCardPage: Operation<PageQuery & { order: 'count_desc' | 'count_asc' }, ListPage<Pick<ReviewCard, 'id' | 'doc_id' | 'question' | 'review_count' | 'last_reviewed_at'> & { source_title: string }>>
   reviewPointPage: Operation<PageQuery & { id: string }, ListPage<ReviewCard>>
   reviewSourcePage: Operation<PageQuery & { filter: string; categories: ReviewCategory[] }, ListPage<ReviewSource>>
   syncStatus: Operation<void, SyncStatus>
@@ -59,8 +59,10 @@ export interface RestOperations {
   reviewExcerpt: Operation<string, ReviewExcerpt>
   reviewSources: Operation<void, ReviewSource[]>
   reviewQueue: Operation<(ReviewQueueQuery & { q?: string }) | void, ReviewCard[]>
-  rateCard: Operation<Update<{ rating: ReviewRating }>, ReviewSchedule>
-  editCard: Operation<Update<EditReviewCard>, ReviewCard>
+  reviewRound: Operation<ReviewRoundQuery, ReviewRound>
+  reviewSource: Operation<string, ReviewSource>
+  rateCard: Operation<Update<{ rating: ReviewRating; round_id?: string }>, ReviewSchedule>
+  editCard: Operation<Update<EditReviewCard & { round_id?: string }>, ReviewCard>
   reviewStats: Operation<void, ReviewStats>
 }
 

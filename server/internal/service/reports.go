@@ -124,6 +124,13 @@ func (s *ReportService) Get(ctx context.Context, issue string) (ReportView, erro
 			return ReportView{}, err
 		}
 	}
+	if s.repos.Pages != nil {
+		row, err := s.repos.Pages.Report(ctx, issue, false)
+		if err != nil {
+			return ReportView{}, err
+		}
+		return s.view(ctx, row)
+	}
 	rows, err := s.repos.Reports.List(ctx)
 	if err != nil {
 		return ReportView{}, err
@@ -135,6 +142,33 @@ func (s *ReportService) Get(ctx context.Context, issue string) (ReportView, erro
 		}
 	}
 	return ReportView{}, repo.ErrNotFound
+}
+
+type CompactReport struct {
+	ReportView
+	ProjectLanguages []string `json:"project_languages"`
+	HasAIProjects    bool     `json:"has_ai_projects"`
+}
+
+func (s *ReportService) GetCompact(ctx context.Context, issue string) (CompactReport, bool, error) {
+	if s.repos.Pages == nil {
+		return CompactReport{}, false, nil
+	}
+	if issue != "" {
+		if _, _, err := issuePeriod(issue, s.now().Location()); err != nil {
+			return CompactReport{}, true, err
+		}
+	}
+	row, err := s.repos.Pages.Report(ctx, issue, true)
+	if err != nil {
+		return CompactReport{}, true, err
+	}
+	report, err := s.view(ctx, row)
+	if err != nil {
+		return CompactReport{}, true, err
+	}
+	facets, err := s.repos.Pages.ReportFacets(ctx, row.ID)
+	return CompactReport{report, facets.Languages, facets.HasAI}, true, err
 }
 
 func (s *ReportService) view(ctx context.Context, row model.WeeklyReport) (ReportView, error) {
@@ -160,28 +194,46 @@ func (s *ReportService) view(ctx context.Context, row model.WeeklyReport) (Repor
 		item := &out.TrendingRepos[i]
 		item.Sparkline, item.Tags = nonNilSlice(item.Sparkline), nonNilSlice(item.Tags)
 	}
-	if len(out.Recommendations) == 0 {
-		return out, nil
+	return out, s.setRecommendationBookmarks(ctx, out.Recommendations)
+}
+
+func (s *ReportService) setRecommendationBookmarks(ctx context.Context, recommendations []ReportRecommendation) error {
+	if len(recommendations) == 0 {
+		return nil
 	}
-	bookmarks, err := s.repos.Bookmarks.List(ctx)
-	if err != nil {
-		return ReportView{}, err
-	}
-	saved := make(map[string]bool, len(bookmarks))
-	for _, bookmark := range bookmarks {
-		if address, _, err := canonicalBookmarkURL(bookmark.URL); err == nil {
-			saved[bookmarkURLHash(*address)] = true
-		}
-	}
-	for i := range out.Recommendations {
-		item := &out.Recommendations[i]
-		item.IsBookmarked = false
-		item.Tags = nonNilSlice(item.Tags)
+	hashes := make([]string, len(recommendations))
+	var valid []string
+	for i, item := range recommendations {
 		if address, _, err := canonicalBookmarkURL(item.URL); err == nil {
-			item.IsBookmarked = saved[bookmarkURLHash(*address)]
+			hashes[i] = bookmarkURLHash(*address)
+			valid = append(valid, hashes[i])
 		}
 	}
-	return out, nil
+	saved := make(map[string]bool)
+	if s.repos.Pages != nil {
+		rows, err := s.repos.Pages.SavedURLHashes(ctx, valid)
+		if err != nil {
+			return err
+		}
+		for _, hash := range rows {
+			saved[hash] = true
+		}
+	} else {
+		rows, err := s.repos.Bookmarks.List(ctx)
+		if err != nil {
+			return err
+		}
+		for _, bookmark := range rows {
+			if address, _, err := canonicalBookmarkURL(bookmark.URL); err == nil {
+				saved[bookmarkURLHash(*address)] = true
+			}
+		}
+	}
+	for i := range recommendations {
+		recommendations[i].Tags = nonNilSlice(recommendations[i].Tags)
+		recommendations[i].IsBookmarked = saved[hashes[i]]
+	}
+	return nil
 }
 
 func normalizeReportMetrics(metrics *ReportMetrics) {

@@ -14,6 +14,7 @@ import (
 )
 
 type ReviewService struct {
+	rounds  memoryReviewRounds
 	imports ReviewImports
 	repos   *repo.Repositories
 	now     func() time.Time
@@ -67,6 +68,7 @@ type ReviewPatch struct {
 	Question     *string             `json:"question"`
 	Answer       *string             `json:"answer"`
 	Tags         *[]string           `json:"tags"`
+	RoundID      uuid.UUID           `json:"round_id"`
 	MasteryState *model.MasteryState `json:"mastery_state"`
 }
 
@@ -160,14 +162,17 @@ func (s *ReviewService) Points(ctx context.Context, docID uuid.UUID) ([]ReviewCa
 		}
 		return len(passages)
 	}
-	slices.SortStableFunc(cards, func(a, b ReviewCardView) int { return position(a) - position(b) })
+	slices.SortFunc(cards, func(a, b ReviewCardView) int {
+		if order := position(a) - position(b); order != 0 {
+			return order
+		}
+		return slices.Compare(a.ID[:], b.ID[:])
+	})
 	return cards, nil
 }
 
 func (s *ReviewService) Queue(ctx context.Context, docID uuid.UUID, filter string) ([]ReviewCardView, error) {
-	switch filter {
-	case "", "all", "due", "learning", "mastered":
-	default:
+	if !validReviewFilter(filter) {
 		return nil, fmt.Errorf("%w: invalid review filter", ErrInvalidInput)
 	}
 	cards, err := s.repos.ReviewCards.List(ctx)
@@ -197,29 +202,40 @@ func (s *ReviewService) Queue(ctx context.Context, docID uuid.UUID, filter strin
 }
 
 func (s *ReviewService) Rate(ctx context.Context, id uuid.UUID, rating model.ReviewRating) (ReviewScheduleView, error) {
+	return s.RateInRound(ctx, id, rating, uuid.Nil)
+}
+
+func (s *ReviewService) RateInRound(ctx context.Context, id uuid.UUID, rating model.ReviewRating, round uuid.UUID) (ReviewScheduleView, error) {
 	if !rating.Valid() {
 		return ReviewScheduleView{}, fmt.Errorf("%w: invalid review rating", ErrInvalidInput)
 	}
 	now := s.now()
 	var out ReviewScheduleView
-	err := s.repos.Transact(ctx, func(tx *repo.Repositories) error {
-		card, err := tx.ReviewCards.Get(ctx, id)
-		if err != nil {
-			return err
-		}
-		schedule, err := ScheduleReview(card, rating, now)
-		if err != nil {
-			return err
-		}
-		card.NextReviewAt, card.IntervalDays, card.MasteryState = schedule.NextReviewAt, schedule.IntervalDays, schedule.MasteryState
-		card.LastReviewedAt, card.UpdatedAt = &now, now
-		card.ReviewCount++
-		if err := tx.ReviewCards.Update(ctx, card); err != nil {
-			return err
-		}
-		out = reviewScheduleView(card)
-		return tx.ReviewLogs.Create(ctx, &model.ReviewLog{
-			CardID: id, Rating: rating, ReviewedAt: now, IntervalDays: schedule.IntervalDays, RetentionEst: schedule.RetentionEst,
+	err := s.withRoundConsumption(round, id, func() error {
+		return s.repos.Transact(ctx, func(tx *repo.Repositories) error {
+			card, err := tx.ReviewCards.Get(ctx, id)
+			if err != nil {
+				return err
+			}
+			if round != uuid.Nil && tx.Pages != nil {
+				if err := tx.Pages.ConsumeReviewRoundCard(ctx, round, id); err != nil {
+					return err
+				}
+			}
+			schedule, err := ScheduleReview(card, rating, now)
+			if err != nil {
+				return err
+			}
+			card.NextReviewAt, card.IntervalDays, card.MasteryState = schedule.NextReviewAt, schedule.IntervalDays, schedule.MasteryState
+			card.LastReviewedAt, card.UpdatedAt = &now, now
+			card.ReviewCount++
+			if err := tx.ReviewCards.Update(ctx, card); err != nil {
+				return err
+			}
+			out = reviewScheduleView(card)
+			return tx.ReviewLogs.Create(ctx, &model.ReviewLog{
+				CardID: id, Rating: rating, ReviewedAt: now, IntervalDays: schedule.IntervalDays, RetentionEst: schedule.RetentionEst,
+			})
 		})
 	})
 	return out, err
@@ -234,32 +250,43 @@ func (s *ReviewService) Edit(ctx context.Context, id uuid.UUID, patch ReviewPatc
 		patch.MasteryState != nil && *patch.MasteryState != model.MasteryStateMastered {
 		return ReviewCardView{}, fmt.Errorf("%w: invalid review patch", ErrInvalidInput)
 	}
+	round := uuid.Nil
+	if patch.MasteryState != nil {
+		round = patch.RoundID
+	}
 	now := s.now()
 	var out ReviewCardView
-	err := s.repos.Transact(ctx, func(tx *repo.Repositories) error {
-		card, err := tx.ReviewCards.Get(ctx, id)
-		if err != nil {
-			return err
-		}
-		if patch.Question != nil {
-			card.Question = strings.TrimSpace(*patch.Question)
-		}
-		if patch.Answer != nil {
-			card.Answer = strings.TrimSpace(*patch.Answer)
-		}
-		if patch.Tags != nil {
-			card.Tags = normalizeTags(*patch.Tags)
-		}
-		if patch.MasteryState != nil {
-			schedule, err := ScheduleReview(card, model.ReviewRatingRemembered, now)
+	err := s.withRoundConsumption(round, id, func() error {
+		return s.repos.Transact(ctx, func(tx *repo.Repositories) error {
+			card, err := tx.ReviewCards.Get(ctx, id)
 			if err != nil {
 				return err
 			}
-			card.MasteryState, card.IntervalDays, card.NextReviewAt = schedule.MasteryState, schedule.IntervalDays, schedule.NextReviewAt
-		}
-		card.UpdatedAt = now
-		out = reviewCardView(card)
-		return tx.ReviewCards.Update(ctx, card)
+			if round != uuid.Nil && tx.Pages != nil {
+				if err := tx.Pages.ConsumeReviewRoundCard(ctx, round, id); err != nil {
+					return err
+				}
+			}
+			if patch.Question != nil {
+				card.Question = strings.TrimSpace(*patch.Question)
+			}
+			if patch.Answer != nil {
+				card.Answer = strings.TrimSpace(*patch.Answer)
+			}
+			if patch.Tags != nil {
+				card.Tags = normalizeTags(*patch.Tags)
+			}
+			if patch.MasteryState != nil {
+				schedule, err := ScheduleReview(card, model.ReviewRatingRemembered, now)
+				if err != nil {
+					return err
+				}
+				card.MasteryState, card.IntervalDays, card.NextReviewAt = schedule.MasteryState, schedule.IntervalDays, schedule.NextReviewAt
+			}
+			card.UpdatedAt = now
+			out = reviewCardView(card)
+			return tx.ReviewCards.Update(ctx, card)
+		})
 	})
 	return out, err
 }
@@ -269,6 +296,34 @@ func (s *ReviewService) DeleteCard(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *ReviewService) Stats(ctx context.Context) (ReviewStats, error) {
+	now := s.now()
+	year, month, day := now.Date()
+	today := time.Date(year, month, day, 0, 0, 0, 0, now.Location())
+	tomorrow := today.AddDate(0, 0, 1)
+	out := ReviewStats{
+		MasteryDistribution: map[model.MasteryState]int{"new": 0, "learning": 0, "fading": 0, "mastered": 0},
+		ForgettingCurve:     []RetentionPoint{}, RecentReviews: []ReviewRecord{},
+	}
+	if s.repos.Pages != nil {
+		stats, err := s.repos.Pages.ReviewStats(ctx, now, today, tomorrow)
+		if err != nil {
+			return ReviewStats{}, err
+		}
+		out.TodayProgress.ReviewedCount = stats.ReviewedToday
+		for _, row := range stats.States {
+			if row.MasteryState.Valid() {
+				out.MasteryDistribution[row.MasteryState] = row.Total
+			}
+			out.TodayProgress.DueCount += row.Due
+		}
+		for _, point := range stats.Retention {
+			out.ForgettingCurve = append(out.ForgettingCurve, RetentionPoint{point.Day, point.Retention})
+		}
+		for _, record := range stats.Records {
+			out.RecentReviews = append(out.RecentReviews, ReviewRecord(record))
+		}
+		return out, nil
+	}
 	cards, err := s.repos.ReviewCards.List(ctx)
 	if err != nil {
 		return ReviewStats{}, err
@@ -276,11 +331,6 @@ func (s *ReviewService) Stats(ctx context.Context) (ReviewStats, error) {
 	logs, err := s.repos.ReviewLogs.List(ctx)
 	if err != nil {
 		return ReviewStats{}, err
-	}
-	now := s.now()
-	out := ReviewStats{
-		MasteryDistribution: map[model.MasteryState]int{"new": 0, "learning": 0, "fading": 0, "mastered": 0},
-		ForgettingCurve:     []RetentionPoint{}, RecentReviews: []ReviewRecord{},
 	}
 	withHistory := 0
 	days := []int{0, 1, 3, 7, 14, 30}
@@ -308,9 +358,6 @@ func (s *ReviewService) Stats(ctx context.Context) (ReviewStats, error) {
 			out.ForgettingCurve = append(out.ForgettingCurve, RetentionPoint{day, int(math.Round(100 * totals[i] / float64(withHistory)))})
 		}
 	}
-	year, month, day := now.Date()
-	today := time.Date(year, month, day, 0, 0, 0, 0, now.Location())
-	tomorrow := today.AddDate(0, 0, 1)
 	slices.SortStableFunc(logs, func(a, b model.ReviewLog) int { return b.ReviewedAt.Compare(a.ReviewedAt) })
 	reviewedToday := make(map[uuid.UUID]struct{})
 	for _, entry := range logs {
@@ -363,8 +410,18 @@ func (s *ReviewService) SummaryPage(ctx context.Context, text string, desc bool,
 	result.Total = len(cards)
 	result.Page = min(page, max(1, (result.Total+size-1)/size))
 	start := (result.Page - 1) * size
+	titles := make(map[uuid.UUID]string)
 	for _, card := range cards[start:min(start+size, result.Total)] {
-		result.Items = append(result.Items, repo.ReviewSummaryRow{ID: card.ID, DocID: card.DocID, Question: card.Question, ReviewCount: card.ReviewCount, LastReviewedAt: card.LastReviewedAt})
+		if _, ok := titles[card.DocID]; !ok {
+			doc, err := s.repos.Documents.Get(ctx, card.DocID)
+			if err != nil && err != repo.ErrNotFound {
+				return result, err
+			}
+			titles[card.DocID] = doc.Title
+		}
+	}
+	for _, card := range cards[start:min(start+size, result.Total)] {
+		result.Items = append(result.Items, repo.ReviewSummaryRow{ID: card.ID, DocID: card.DocID, SourceTitle: titles[card.DocID], Question: card.Question, ReviewCount: card.ReviewCount, LastReviewedAt: card.LastReviewedAt})
 	}
 	return result, nil
 }

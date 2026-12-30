@@ -14,7 +14,7 @@ import { filterLabels, reviewCategories, reviewFilters, sourceCardCount, sourceS
 const props = defineProps<{ focusedId: string; revision: number; total: number; selected: string; filter: ReviewFilter; busy: boolean }>()
 const query = defineModel<string>('query', { required: true })
 const categories = defineModel<ReviewCategory[]>('categories', { required: true })
-defineEmits<{ categoriesEdit: [source: ReviewSource]; select: [id: string]; filter: [value: ReviewFilter]; import: []; points: [id: string]; retry: [id: string]; delete: [source: ReviewSource] }>()
+defineEmits<{ categoriesEdit: [source: ReviewSource]; select: [id: string]; filter: [value: ReviewFilter]; import: []; points: [source: ReviewSource]; retry: [id: string]; delete: [source: ReviewSource] }>()
 const { rows: pageItems, page, pages: pageCount, loading, error, reload } = useServerPage(
   (params, signal) => request('reviewSourcePage', { ...params, filter: props.filter, categories: categories.value }, { signal }),
   { size: 24, query: () => query.value, filters: () => [props.filter, categories.value], focus: () => props.focusedId, revision: () => props.revision },
@@ -80,13 +80,13 @@ const hasQuery = computed(() => Boolean(query.value.trim()))
         </div>
         <div class="rv-source-actions">
           <small class="rv-source-status" :data-status="item.status">{{ sourceStatus(item) }}</small>
-          <button v-if="item.status === 'ready'" type="button" class="rv-link" @click.stop="$emit('points', item.doc_id)">查看知识点</button>
+          <div v-if="item.categories?.length" class="rv-source-categories">
+            <span v-for="category in reviewCategories.filter(({ id }) => item.categories.includes(id))" :key="category.id" class="rv-pill">
+              {{ category.label }}
+            </span>
+          </div>
+          <button v-if="item.status === 'ready'" type="button" class="rv-link" @click.stop="$emit('points', item)">查看知识点</button>
           <button v-else-if="item.status === 'failed'" type="button" class="rv-link" @click="$emit('retry', item.doc_id)">重新生成</button>
-        </div>
-        <div v-if="item.categories?.length" class="rv-source-categories">
-          <span v-for="category in reviewCategories.filter(({ id }) => item.categories.includes(id))" :key="category.id" class="rv-pill">
-            {{ category.label }}
-          </span>
         </div>
         <p v-if="item.error_msg" class="rv-source-error rv-error">{{ item.error_msg }}</p>
       </li>

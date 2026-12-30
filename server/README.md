@@ -30,4 +30,5 @@
 
 初始化 PostgreSQL 表结构并准备好 Redis、RabbitMQ 和模型服务后，使用 `go run ./cmd/server -workers` 启用持久化和消费者。SMTP 可选，PDF 解析容器由 Compose 启动。
 
+
 在 macOS 上用 OpenIDEA 打开 `server/`，选择「Fantasy Hub 后端」运行。此配置使用 `dev.sh` 启动已有的 Podman 容器，等待 PostgreSQL、Redis 和 RabbitMQ 就绪，然后启动完整后端。也可以从 `server/` 执行 `bash dev.sh`。首次创建容器仍使用仓库的 Compose 配置。

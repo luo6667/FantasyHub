@@ -6,15 +6,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/luo6667/fantasy-hub/server/internal/repo"
 	"github.com/luo6667/fantasy-hub/server/internal/response"
 )
-
-type listPage[T any] struct {
-	Items    []T `json:"items"`
-	Total    int `json:"total"`
-	Page     int `json:"page"`
-	PageSize int `json:"page_size"`
-}
 
 func listResponse[T any](c *gin.Context, items []T, err error, id func(T) string) {
 	if err != nil {
@@ -41,7 +35,7 @@ func listResponse[T any](c *gin.Context, items []T, err error, id func(T) string
 	if chunk == nil {
 		chunk = []T{}
 	}
-	response.OK(c, listPage[T]{chunk, count, page, size})
+	response.OK(c, repo.Page[T]{Items: chunk, Total: count, Page: page, PageSize: size})
 }
 
 func containsSearch(query string, fields ...string) bool {
@@ -57,4 +51,21 @@ func parseListPage(c *gin.Context) (int, int, bool) {
 		return 0, 0, false
 	}
 	return page, size, true
+}
+
+// databasePage handles the page protocol when the service has a database query.
+// Legacy array responses and in-memory repositories use the existing handlers.
+func databasePage[T any](c *gin.Context, read func(repo.PageRequest) (repo.Page[T], bool, error)) bool {
+	if !c.Request.URL.Query().Has("page") {
+		return false
+	}
+	page, size, ok := parseListPage(c)
+	if !ok {
+		return true
+	}
+	result, supported, err := read(repo.PageRequest{Number: page, Size: size, Search: c.Query("q"), Focus: c.Query("focus")})
+	if supported {
+		serviceResponse(c, result, err)
+	}
+	return supported
 }

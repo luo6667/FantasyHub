@@ -36,6 +36,7 @@ type Repositories struct {
 	// repositories for all reads and writes within the callback.
 	Transact func(context.Context, func(*Repositories) error) error
 
+	Pages                *PostgresPages
 	Bookmarks            Repository[model.Bookmark]
 	BookmarkCategories   Repository[model.BookmarkCategory]
 	BookmarkTags         Repository[model.BookmarkTag]

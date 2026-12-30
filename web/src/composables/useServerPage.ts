@@ -48,10 +48,10 @@ export function useServerPage<T>(
     else void reload()
   }
   watch(page, () => { if (!syncing) void reload() }, { flush: 'sync' })
-  if (options.query) watch(options.query, (raw, _old, onCleanup) => {
-    const next = raw.trim()
+  if (options.query) watch(() => options.query?.().trim() ?? '', (next, _old, onCleanup) => {
+    controller?.abort()
+    loading.value = false
     const apply = () => {
-      if (term.value === next) return
       term.value = next
       firstPage()
     }

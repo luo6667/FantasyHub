@@ -1,11 +1,12 @@
 import { isAiProject } from '../views/reports/presentation'
 import { ApiError } from '../api/errors'
+import type { ReviewFilter } from '../types/reviews'
 import type { ListPage, PageQuery, ApiEnvelope, OperationName, RestInput, RestOutput } from '../types/rest'
 import { bookmarkHandlers } from './bookmarks'
 import { reportHandlers } from './reports'
 import { reviewHandlers } from './reviews'
 import { systemHandlers } from './system'
-import { pause } from './utils'
+import { matches as matchesFields, pause } from './utils'
 
 type Handlers = { [Name in OperationName]: (input: RestInput<Name>) => RestOutput<Name> }
 
@@ -33,9 +34,18 @@ const handlers: Handlers = {
     .filter((item) => matches(query, [item.title, item.desc, item.lang].join(' '))), query),
   reportPage: (query) => paginate(reportHandlers.listReports().filter((issue) => matches(query, issue.issue_key + ' ' + issue.issue_no)), query),
   reviewCardPage: (query) => paginate(reviewHandlers.reviewQueue().filter((card) => matches(query, card.question))
-    .sort((a, b) => (query.order === 'count_asc' ? 1 : -1) * (a.review_count - b.review_count)), query),
+    .sort((a, b) => (query.order === 'count_asc' ? 1 : -1) * (a.review_count - b.review_count))
+    .map((card) => ({ ...card, source_title: reviewHandlers.reviewSources().find(({ doc_id }) => doc_id === card.doc_id)?.title ?? '' })), query),
   reviewPointPage: (query) => paginate(reviewHandlers.reviewQueue({ doc_id: query.id }).filter((card) => matches(query, card.question)), query),
-  reviewSourcePage: (query) => paginate(reviewHandlers.reviewSources().filter((source) => matches(query, source.title)), query, (source) => source.doc_id),
+  reviewSourcePage: (query) => {
+    const filter = query.filter as ReviewFilter
+    const cards = reviewHandlers.reviewQueue({ filter })
+    const rows = reviewHandlers.reviewSources().filter((source) =>
+      (!query.categories.length || query.categories.some((tag) => source.categories.includes(tag))) &&
+      (filter === 'all' || cards.some((card) => card.doc_id === source.doc_id)) &&
+      (matches(query, source.title) || cards.some((card) => card.doc_id === source.doc_id && matchesFields(query.q, card.question, card.answer, ...card.tags))))
+    return paginate(rows, query, (source) => source.doc_id)
+  },
   ...systemHandlers,
   ...bookmarkHandlers,
   ...reportHandlers,
