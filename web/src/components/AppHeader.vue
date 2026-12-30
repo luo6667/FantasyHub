@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useTheme } from '../composables/useTheme'
 import brandMark from '../assets/fantasy-hub-mark.png'
+import profileAvatar from '../assets/profile-avatar.jpg'
 import { pages } from '../router/pages'
 import { useWorkbenchStore } from '../stores/workbench'
 import { vSegment } from '../composables/segmentRail'
@@ -107,7 +108,7 @@ onUnmounted(() => {
         <span v-if="workbench.unread" class="bell-badge" aria-hidden="true">{{ Math.min(workbench.unread, 99) }}</span>
       </button>
       <div class="profile" title="林小帆">
-        <span class="avatar" aria-hidden="true">L</span>
+        <img class="avatar" :src="profileAvatar" alt="" width="28" height="28" />
       </div>
     </div>
   </header>
@@ -208,14 +209,12 @@ kbd { font-family: var(--font-mono); padding-inline: 0.22rem; background: var(--
 }
 .notifications:hover, .theme-toggle:hover { background: var(--color-wash); }
 .avatar {
-  display: grid;
+  display: block;
   width: 1.75rem;
   height: 1.75rem;
-  place-items: center;
   border-radius: 50%;
   background: var(--color-wash);
-  font-size: 0.8rem;
-  font-weight: 650;
+  object-fit: cover;
 }
 @media (width < 72rem) {
   .global-search > span, .global-search > kbd { display: none; }
