@@ -1,16 +1,32 @@
 <script setup lang="ts">
+import ListPager from '../../components/ListPager.vue'
+import { useServerPage } from '../../composables/useServerPage'
 import { vImageReveal } from '../../composables/visualFeedback'
 import { ArrowRight, Bookmark, CircleCheck, GitFork, Heart, Sparkles, Star } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import { ElInput } from 'element-plus'
+import 'element-plus/es/components/input/style/css'
+import { request } from '../../api'
 import type { Recommendation } from '../../types/reports'
 import { compactCount, projectMark, webHref } from './presentation'
 
-const props = defineProps<{ items: Recommendation[]; saving: ReadonlySet<string> }>()
+const props = defineProps<{ issue: string; saving: ReadonlySet<string>; saved: ReadonlySet<string> }>()
 defineEmits<{ bookmark: [item: Recommendation] }>()
 
 const expanded = ref(false)
-const visible = computed(() => expanded.value ? props.items : props.items.slice(0, 3))
-const available = computed(() => props.items.filter(({ is_bookmarked }) => !is_bookmarked).length)
+const query = ref('')
+const loadPage = (size: number, ready: () => boolean) => useServerPage(
+  (params, signal) => request('recommendationPage', { ...params, issue: props.issue }, { signal }),
+  { size, ready, query: () => query.value },
+)
+const preview = loadPage(3, () => !expanded.value)
+const full = loadPage(20, () => expanded.value)
+const { page, pages: pageCount } = full
+const visible = computed(() => (expanded.value ? full : preview).rows.value.map((item) =>
+  props.saved.has(item.url) ? { ...item, is_bookmarked: true } : item,
+))
+const total = computed(() => (expanded.value ? full : preview).total.value)
+const loading = computed(() => (expanded.value ? full : preview).loading.value)
 </script>
 
 <template>
@@ -23,11 +39,9 @@ const available = computed(() => props.items.filter(({ is_bookmarked }) => !is_b
           <p>结合你的收藏与技术方向</p>
         </div>
       </div>
-      <span v-if="items.length" class="report-recommend-count">
-        <span aria-hidden="true"></span>{{ available ? available + ' 项待收藏' : '已全部收藏' }}
-      </span>
     </header>
 
+    <ElInput v-model="query" aria-label="搜索推荐项目" placeholder="搜索推荐项目…" clearable />
     <ul v-if="visible.length" class="report-recommend-list">
       <li v-for="item in visible" :key="item.url" class="report-recommend-row">
         <div class="report-repo-mark">
@@ -62,8 +76,9 @@ const available = computed(() => props.items.filter(({ is_bookmarked }) => !is_b
         </div>
       </li>
     </ul>
-    <p v-else class="report-empty">本期暂无相关推荐。</p>
-    <button v-if="items.length > 3" type="button" class="report-panel-more report-link" @click="expanded = !expanded">
+    <p v-else-if="!loading" class="report-empty">本期暂无相关推荐。</p>
+    <ListPager v-if="expanded" v-model="page" :pages="pageCount" label="项目推荐分页" />
+    <button v-if="total > 3" type="button" class="report-panel-more report-link" @click="page = 1; expanded = !expanded">
       {{ expanded ? '收起' : '查看全部推荐' }} <ArrowRight :size="14" aria-hidden="true" />
     </button>
   </section>

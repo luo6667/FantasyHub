@@ -15,7 +15,7 @@ import { usePrMonitor } from './usePrMonitor'
 import './prs.css'
 
 const {
-  overview, filter, search, order, orderedRows, loading, listError, overviewError,
+  overview, filter, search, order, orderedRows, page, pages, loading, listError, overviewError,
   syncError, syncing, syncedAt, acknowledging, choose, refresh, sync, checkSync, acknowledge,
 } = usePrMonitor()
 const feedback = shallowRef<PullRequest>()
@@ -47,6 +47,7 @@ async function markRead(pr: PullRequest) {
       <PrList
         v-model:query="search"
         v-model:order="order"
+        v-model:page="page" :pages="pages"
         :rows="orderedRows"
         :filter="filter"
         :focused-id="queryText(route.query.focus)"

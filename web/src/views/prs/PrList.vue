@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '../../components/ListPager.vue'
 import FilterStrip from '../../components/FilterStrip.vue'
 import { vSegment } from '../../composables/segmentRail'
 import { ArrowLeft, ArrowUpRight, ChevronDown, GitFork, MessageSquare, Search } from '@lucide/vue'
@@ -11,6 +12,7 @@ import { ciCheckText, ciInfo, filterLabels, prHref, repoMark, rowState, timeAgo 
 
 const props = defineProps<{
   rows: PullRequest[]
+  pages: number
   filter: PrFilter
   focusedId: string
   counts?: Record<PrFilter, number>
@@ -18,6 +20,7 @@ const props = defineProps<{
   error: string
   acknowledging: ReadonlySet<string>
 }>()
+const page = defineModel<number>('page', { required: true })
 const query = defineModel<string>('query', { required: true })
 const order = defineModel<'newest' | 'oldest'>('order', { required: true })
 defineEmits<{ filter: [value: PrFilter]; ack: [item: PullRequest]; refresh: [] }>()
@@ -74,6 +77,7 @@ const items = computed(() => props.rows.map((pr) => ({
       <button v-if="query.trim()" type="button" class="pr-link" @click="query = ''">清除搜索</button>
     </div>
 
+    <ListPager v-model="page" :pages="pages" label="PR 列表分页" />
     <ul v-if="rows.length" class="pr-list-items">
       <li v-for="{ pr, state, logo, url } in items" :key="pr.id" class="pr-row" :data-pr="pr.pr_number" :data-result="pr.id === focusedId || undefined">
         <span class="pr-row-state" :data-tone="state.tone" :title="state.label" :aria-label="state.label" role="img">

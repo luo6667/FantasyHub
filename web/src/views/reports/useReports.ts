@@ -27,17 +27,14 @@ export function useReports() {
   const generating = computed(() => submitting.value || awaitingReport.value ||
     currentIssue.value?.status === 'generating' ||
     (report.value?.status === 'generating' && isCurrentIssue(report.value)))
-  const recommendations = computed(() => (report.value?.recommendations ?? []).map((item) =>
-    saved.has(item.url) ? { ...item, is_bookmarked: true } : item))
-
   async function loadIssues() {
     historyRequest?.abort()
     const controller = new AbortController()
     historyRequest = controller
     historyError.value = ''
     try {
-      const value = await request('listReports', undefined, { signal: controller.signal })
-      if (!controller.signal.aborted) issues.value = [...value].sort((first, second) => second.issue_key.localeCompare(first.issue_key))
+      const value = await request('reportPage', { page: 1, page_size: 20 }, { signal: controller.signal })
+      if (!controller.signal.aborted) issues.value = [...value.items].sort((first, second) => second.issue_key.localeCompare(first.issue_key))
     } catch (error) {
       if (!controller.signal.aborted) historyError.value = reportError(error, '往期周报加载失败')
     }
@@ -51,9 +48,7 @@ export function useReports() {
     loading.value = true
     loadError.value = ''
     try {
-      const next = key
-        ? await request('getReport', key, { signal: controller.signal })
-        : await request('latestReport', undefined, { signal: controller.signal })
+      const next = await request('reportDetail', key, { signal: controller.signal })
       if (controller.signal.aborted) return
       report.value = next
     } catch (error) {
@@ -96,12 +91,12 @@ export function useReports() {
     }
   }
 
-  async function bookmark(item: Recommendation) {
+  async function bookmark(item: Recommendation, purpose: string) {
     if (saving.has(item.url) || saved.has(item.url) || item.is_bookmarked) return
     saving.add(item.url)
     try {
       await request('bookmarkRecommendation', {
-        title: item.title, url: item.url, purpose: 'reference', tags: item.tags,
+        title: item.title, url: item.url, purpose, tags: item.tags,
       }, { signal: lifetime.signal })
       if (!lifetime.signal.aborted) saved.add(item.url)
     } finally {
@@ -125,6 +120,6 @@ export function useReports() {
 
   return {
     report, issues, loading, loadError, historyError, generating, generationError,
-    saving, recommendations, select, refresh, loadIssues, generate, bookmark,
+    saving, saved, select, refresh, loadIssues, generate, bookmark,
   }
 }

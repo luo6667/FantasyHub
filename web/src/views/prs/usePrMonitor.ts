@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import { useServerPage } from '../../composables/useServerPage'
 import { useRoute } from 'vue-router'
 import { request } from '../../api'
 import { queryText } from '../../router/query'
@@ -10,13 +11,10 @@ import { prError } from './presentation'
 export function usePrMonitor() {
   const route = useRoute()
   const workbench = useWorkbenchStore()
-  const rows = shallowRef<PullRequest[]>([])
   const overview = shallowRef<PrOverview>()
   const filter = ref<PrFilter>('all')
   const search = ref(queryText(route.query.q))
   const order = ref<'newest' | 'oldest'>('newest')
-  const loading = ref(true)
-  const listError = ref('')
   const overviewError = ref('')
   const syncError = ref('')
   const submitting = ref(false)
@@ -24,41 +22,23 @@ export function usePrMonitor() {
   const syncedAt = ref('')
   const acknowledging = reactive(new Set<string>())
   const lifetime = new AbortController()
-  let listRequest: AbortController | undefined
   let overviewRequest: AbortController | undefined
-  let debounce: ReturnType<typeof setTimeout> | undefined
   let activeJobs: number | undefined
   let syncBaseline = ''
   let completionCheck: AbortController | undefined
 
   const term = computed(() => search.value.trim().replace(/^#(?=\d+$)/, ''))
   const syncing = computed(() => submitting.value || waitingForSync.value)
-  const orderedRows = computed(() => order.value === 'newest' ? rows.value : [...rows.value].reverse())
+  const { rows, page, pages, loading, error, reload } = useServerPage(
+    (params, signal) => request('prPage', { ...params, filter: filter.value, order: order.value }, { signal }),
+    { query: () => term.value, filters: () => [filter.value, order.value], focus: () => queryText(route.query.focus) },
+  )
+  const listError = computed(() => error.value ? prError(error.value, 'PR 加载失败') : '')
+  watch(rows, rememberTimestamp)
 
   function rememberTimestamp(items: PullRequest[]) {
     for (const { synced_at } of items) {
       if (Date.parse(synced_at) > (Date.parse(syncedAt.value) || 0)) syncedAt.value = synced_at
-    }
-  }
-
-  async function loadRows(keep = false) {
-    clearTimeout(debounce)
-    listRequest?.abort()
-    const controller = new AbortController()
-    listRequest = controller
-    loading.value = true
-    listError.value = ''
-    if (!keep) rows.value = []
-    try {
-      const list = await request('listPrs', { filter: filter.value, q: term.value || undefined, sort: 'updated_at' }, { signal: controller.signal })
-      if (!controller.signal.aborted) {
-        rows.value = list
-        rememberTimestamp(list)
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) listError.value = prError(error, 'PR 加载失败')
-    } finally {
-      if (!controller.signal.aborted) loading.value = false
     }
   }
 
@@ -80,23 +60,13 @@ export function usePrMonitor() {
   }
 
   async function refresh() {
-    if (!lifetime.signal.aborted) await Promise.all([loadRows(true), loadOverview()])
+    if (!lifetime.signal.aborted) await Promise.all([reload(), loadOverview()])
   }
 
   function choose(value: PrFilter, clearSearch = false) {
     if (clearSearch) search.value = ''
     filter.value = value
   }
-
-  watch([filter, term], ([nextFilter, nextTerm], [previousFilter]) => {
-    clearTimeout(debounce)
-    listRequest?.abort()
-    rows.value = []
-    listError.value = ''
-    loading.value = true
-    if (nextFilter === previousFilter && nextTerm) debounce = setTimeout(() => { void loadRows() }, 145)
-    else void loadRows()
-  }, { flush: 'sync' })
 
   watch(() => [route.query.q, route.query.focus], () => {
     filter.value = 'all'
@@ -145,7 +115,6 @@ export function usePrMonitor() {
       if (lifetime.signal.aborted) return
       workbench.acknowledgePr(updated.id)
 
-      listRequest?.abort()
       overviewRequest?.abort()
       rows.value = filter.value === 'has_feedback'
         ? rows.value.filter(({ id }) => id !== updated.id)
@@ -184,14 +153,12 @@ export function usePrMonitor() {
 
   onUnmounted(() => {
     lifetime.abort()
-    clearTimeout(debounce)
-    listRequest?.abort()
     overviewRequest?.abort()
     completionCheck?.abort()
   })
 
   return {
-    overview, filter, search, order, orderedRows, loading, listError, overviewError,
+    overview, filter, search, order, orderedRows: rows, page, pages, loading, listError, overviewError,
     syncError, syncing, syncedAt, acknowledging, choose, refresh, sync, checkSync, acknowledge,
   }
 }

@@ -1,33 +1,40 @@
 <script setup lang="ts">
+import ListPager from '../../components/ListPager.vue'
+import { useServerPage } from '../../composables/useServerPage'
 import { vImageReveal } from '../../composables/visualFeedback'
 import FilterStrip from '../../components/FilterStrip.vue'
 import { vSegment } from '../../composables/segmentRail'
 import { ArrowRight, GitFork, Sparkles, Star } from '@lucide/vue'
 import { computed, ref } from 'vue'
-import type { TrendingRepo } from '../../types/reports'
-import { compactCount, formatCount, githubMark, isAiProject, projectMark, webHref } from './presentation'
+import { ElInput } from 'element-plus'
+import 'element-plus/es/components/input/style/css'
+import { request } from '../../api'
+import { compactCount, formatCount, githubMark, projectMark, webHref } from './presentation'
 import ReportSparkline from './ReportSparkline.vue'
 
-const props = defineProps<{ repos: TrendingRepo[] }>()
+const props = defineProps<{ issue: string; languages: string[]; hasAi: boolean }>()
 const filter = ref('all')
 const expanded = ref(false)
-
-const ranked = computed(() => [...props.repos]
-  .sort((first, second) => second.delta_stars - first.delta_stars)
-  .map((item, index) => ({ item, rank: index + 1 })))
+const query = ref('')
 const filters = computed(() => {
-  const languages = new Set(props.repos.map(({ lang }) => lang).filter(Boolean))
+  const languages = new Set(props.languages)
   const ordered = ['TypeScript', 'Python', 'Go'].filter((language) => languages.delete(language))
   return [
     { key: 'all', label: '全部' },
     ...[...ordered, ...languages].map((language) => ({ key: language, label: language })),
-    ...(props.repos.some(isAiProject) ? [{ key: 'ai', label: 'AI / ML' }] : []),
+    ...(props.hasAi ? [{ key: 'ai', label: 'AI / ML' }] : []),
   ]
 })
-const matching = computed(() => ranked.value.filter(({ item }) => filter.value === 'all' ||
-  (filter.value === 'ai' ? isAiProject(item) : item.lang === filter.value)))
-const visible = computed(() => expanded.value ? matching.value : matching.value.slice(0, 5))
-
+const loadPage = (size: number, ready: () => boolean) => useServerPage(
+  (params, signal) => request('trendingPage', { ...params, issue: props.issue, language: filter.value }, { signal }),
+  { size, ready, query: () => query.value, filters: () => filter.value },
+)
+const preview = loadPage(5, () => !expanded.value)
+const full = loadPage(20, () => expanded.value)
+const { page, pages: pageCount } = full
+const visible = computed(() => (expanded.value ? full : preview).rows.value)
+const total = computed(() => (expanded.value ? full : preview).total.value)
+const loading = computed(() => (expanded.value ? full : preview).loading.value)
 function choose(key: string) {
   filter.value = key
   expanded.value = false
@@ -53,6 +60,7 @@ function choose(key: string) {
       </FilterStrip>
     </header>
 
+    <ElInput v-model="query" aria-label="搜索热门项目" placeholder="搜索热门项目…" clearable />
     <ol v-if="visible.length" class="report-trend-list">
       <li v-for="{ item, rank } in visible" :key="item.url" class="report-trend-row" :value="rank">
         <div class="report-trend-rank" :aria-label="'第 ' + rank + ' 名'">{{ String(rank).padStart(2, '0') }}</div>
@@ -84,9 +92,10 @@ function choose(key: string) {
         </div>
       </li>
     </ol>
-    <p v-else class="report-empty">这个方向暂无精选项目。</p>
-    <button v-if="matching.length > 5" type="button" class="report-panel-more report-link" @click="expanded = !expanded">
-      {{ expanded ? '收起' : '查看全部 ' + matching.length + ' 个项目' }} <ArrowRight :size="14" aria-hidden="true" />
+    <p v-else-if="!loading" class="report-empty">这个方向暂无精选项目。</p>
+    <ListPager v-if="expanded" v-model="page" :pages="pageCount" label="热门项目分页" />
+    <button v-if="total > 5" type="button" class="report-panel-more report-link" @click="page = 1; expanded = !expanded">
+      {{ expanded ? '收起' : '查看全部 ' + total + ' 个项目' }} <ArrowRight :size="14" aria-hidden="true" />
     </button>
   </section>
 </template>
