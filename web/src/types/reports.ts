@@ -12,9 +12,8 @@ export interface ReportMetrics {
   github_count: number
   new_stars: number
   news_count: number
-  pr_alerts: number
-  week_over_week: Record<'github_count' | 'new_stars' | 'news_count' | 'pr_alerts', number>
-  sparklines: Record<'github_count' | 'new_stars' | 'news_count' | 'pr_alerts', number[]>
+  week_over_week: Record<'github_count' | 'new_stars' | 'news_count', number>
+  sparklines: Record<'github_count' | 'new_stars' | 'news_count', number[]>
 }
 
 export interface TrendingRepo {

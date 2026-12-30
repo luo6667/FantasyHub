@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -64,7 +65,7 @@ func TestWeeklyReportRoutesAndLiveRecommendationState(t *testing.T) {
 	saveRow(t, f.repos.Reports, model.WeeklyReport{
 		IssueKey: "2026-W52", IssueNo: 9, Status: model.ReportStatusReady,
 		PeriodStart: f.now.AddDate(0, 0, -5), PeriodEnd: f.now.AddDate(0, 0, 1),
-		Metrics: json.RawMessage(`{"new_stars":42}`), TrendingRepos: json.RawMessage(`[{"name":"sample/project"}]`),
+		Metrics: json.RawMessage(`{"new_stars":42,"pr_alerts":2,"week_over_week":{"pr_alerts":20},"sparklines":{"pr_alerts":[1,2]}}`), TrendingRepos: json.RawMessage(`[{"name":"sample/project"}]`),
 		Recommendations: json.RawMessage(`[{"title":"RAG","url":"https://example.com/rag","is_bookmarked":true}]`),
 	})
 	list := callWorkspace(f.router, http.MethodGet, "/api/reports", "")
@@ -75,7 +76,7 @@ func TestWeeklyReportRoutesAndLiveRecommendationState(t *testing.T) {
 	rec := callWorkspace(f.router, http.MethodGet, "/api/reports/latest", "")
 	report := parseWorkspaceResponse[service.ReportView](t, rec, 200, 0)
 	if report.Metrics.NewStars != 42 || len(report.Recommendations) != 1 || report.Recommendations[0].IsBookmarked ||
-		report.AINews == nil || report.TrendingRepos[0].Tags == nil {
+		report.AINews == nil || report.TrendingRepos[0].Tags == nil || bytes.Contains(rec.Body.Bytes(), []byte("pr_alerts")) {
 		t.Fatalf("latest report = %+v", report)
 	}
 	rec = callWorkspace(f.router, http.MethodPost, "/api/reports/recommendations/bookmark",

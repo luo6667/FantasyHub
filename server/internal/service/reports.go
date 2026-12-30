@@ -38,7 +38,6 @@ type ReportMetrics struct {
 	GitHubCount  int                `json:"github_count"`
 	NewStars     int                `json:"new_stars"`
 	NewsCount    int                `json:"news_count"`
-	PRAlerts     int                `json:"pr_alerts"`
 	WeekOverWeek map[string]float64 `json:"week_over_week"`
 	Sparklines   map[string][]int   `json:"sparklines"`
 }
@@ -192,13 +191,15 @@ func normalizeReportMetrics(metrics *ReportMetrics) {
 	if metrics.Sparklines == nil {
 		metrics.Sparklines = map[string][]int{}
 	}
+	delete(metrics.WeekOverWeek, "pr_alerts")
+	delete(metrics.Sparklines, "pr_alerts")
 	for _, key := range reportMetricKeys {
 		metrics.WeekOverWeek[key] = metrics.WeekOverWeek[key]
 		metrics.Sparklines[key] = nonNilSlice(metrics.Sparklines[key])
 	}
 }
 
-var reportMetricKeys = [...]string{"github_count", "new_stars", "news_count", "pr_alerts"}
+var reportMetricKeys = [...]string{"github_count", "new_stars", "news_count"}
 
 func (s *ReportService) Generate(ctx context.Context) error {
 	year, week := s.now().ISOWeek()

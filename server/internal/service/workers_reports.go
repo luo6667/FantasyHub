@@ -122,15 +122,11 @@ func (w Workers) generateReport(ctx context.Context, message mq.Envelope) error 
 	if err != nil {
 		return mq.Retryable(err)
 	}
-	prs, err := w.Repos.PullRequests.List(ctx)
-	if err != nil {
-		return mq.Retryable(err)
-	}
 	history, err := w.Repos.Reports.List(ctx)
 	if err != nil {
 		return mq.Retryable(err)
 	}
-	metrics, trends := prepareReport(input, prs, history, start, end)
+	metrics, trends := prepareReport(input, history, start)
 	slices.SortStableFunc(bookmarks, func(a, b model.Bookmark) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
 	type interest struct {
 		Title   string        `json:"title"`
@@ -234,7 +230,7 @@ func (w Workers) beginReport(ctx context.Context, issue string, enqueuedAt time.
 	return row, err
 }
 
-func prepareReport(input ReportInputs, prs []model.GitHubPR, history []model.WeeklyReport, start, end time.Time) (ReportMetrics, []KeywordTrend) {
+func prepareReport(input ReportInputs, history []model.WeeklyReport, start time.Time) (ReportMetrics, []KeywordTrend) {
 	slices.SortStableFunc(input.Trending, func(a, b TrendingRepo) int { return b.DeltaStars - a.DeltaStars })
 	metrics := ReportMetrics{GitHubCount: len(input.Trending), NewsCount: len(input.News)}
 	normalizeReportMetrics(&metrics)
@@ -254,11 +250,6 @@ func prepareReport(input ReportInputs, prs []model.GitHubPR, history []model.Wee
 			if strings.Contains(title, keyword) {
 				counts[keyword]++
 			}
-		}
-	}
-	for _, pr := range prs {
-		if pr.LastFeedbackAt != nil && inReportPeriod(*pr.LastFeedbackAt, start, end) {
-			metrics.PRAlerts++
 		}
 	}
 	trends := make([]KeywordTrend, 0, len(counts))
@@ -311,8 +302,8 @@ func prepareReport(input ReportInputs, prs []model.GitHubPR, history []model.Wee
 	return metrics, trends[:min(12, len(trends))]
 }
 
-func reportMetricValues(m ReportMetrics) [4]int {
-	return [4]int{m.GitHubCount, m.NewStars, m.NewsCount, m.PRAlerts}
+func reportMetricValues(m ReportMetrics) [3]int {
+	return [3]int{m.GitHubCount, m.NewStars, m.NewsCount}
 }
 
 func (w Workers) enqueueNotification(ctx context.Context, row model.WeeklyReport) error {

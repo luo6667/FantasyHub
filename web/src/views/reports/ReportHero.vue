@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { spotlightMove } from '../../composables/visualFeedback'
-import { ArrowRight, CalendarDays, GitPullRequest, Sparkles, Star } from '@lucide/vue'
+import { ArrowRight, CalendarDays, Sparkles, Star } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ReportIssue, ReportMetrics, WeeklyReport } from '../../types/reports'
 import { compactCount, githubMark, isCurrentIssue, issueDates } from './presentation'
@@ -14,7 +14,6 @@ const metrics = [
   { key: 'github_count', label: 'GitHub 上榜项目' },
   { key: 'new_stars', label: '新增 Stars', icon: Star },
   { key: 'news_count', label: 'AI 资讯', icon: Sparkles, unit: '条' },
-  { key: 'pr_alerts', label: 'PR 监控提醒', icon: GitPullRequest, unit: '条' },
 ] as const
 
 const periods = computed(() => {
@@ -46,7 +45,7 @@ function change(type: Metric) {
           <span class="report-issue-tag">第 {{ report.issue_no }} 期</span>
         </div>
       </div>
-      <p class="report-intro-copy">GitHub 开源趋势 × AI 前沿动态 × PR 监控，<br class="report-intro-break" />一周值得关注的变化，都在这里。</p>
+      <p class="report-intro-copy">GitHub 开源趋势 × AI 前沿动态，<br class="report-intro-break" />一周值得关注的变化，都在这里。</p>
       <div class="report-intro-actions">
         <button type="button" class="report-link" @click="$emit('history')">查看往期 <ArrowRight :size="14" aria-hidden="true" /></button>
         <button type="button" class="report-button report-primary" :disabled="generating" @click="$emit('generate')">

@@ -15,9 +15,8 @@ export function makeReport(offset: number, issueNo: number): WeeklyReport {
       github_count: 5,
       new_stars: 30170,
       news_count: 3,
-      pr_alerts: 3,
-      week_over_week: { github_count: 25, new_stars: 31, news_count: 50, pr_alerts: 20 },
-      sparklines: { github_count: trend, new_stars: [10, 18, 30, 28, 35, 43, 57], news_count: [4, 7, 5, 7, 9, 12, 15], pr_alerts: [9, 5, 13, 10, 17, 14, 21] },
+      week_over_week: { github_count: 25, new_stars: 31, news_count: 50 },
+      sparklines: { github_count: trend, new_stars: [10, 18, 30, 28, 35, 43, 57], news_count: [4, 7, 5, 7, 9, 12, 15] },
     },
     trending_repos: [
       { name: 'langchain-ai / langgraph', url: 'https://github.com/langchain-ai/langgraph', lang: 'Python',
@@ -82,7 +81,6 @@ export function makeReport(offset: number, issueNo: number): WeeklyReport {
     report.metrics.github_count = report.trending_repos.length
     report.metrics.new_stars = report.trending_repos.reduce((sum, { delta_stars }) => sum + delta_stars, 0)
     report.metrics.news_count = report.ai_news.length
-    report.metrics.pr_alerts = lastWeek ? 2 : 1
   }
 
   return report
