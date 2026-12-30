@@ -1,5 +1,4 @@
 import type { Bookmark, BookmarkCategory, BookmarkCategoryInput, BookmarkGroups, BookmarkQuery, BookmarkTag, CreateBookmark, EditBookmark } from './bookmarks'
-import type { PrOverview, PrQuery, PullRequest } from './prs'
 import type { ReportIssue, SaveRecommendation, WeeklyReport, TrendingRepo, Recommendation } from './reports'
 import type {
   EditReviewCard, ReviewCard, ReviewCategory, ReviewExcerpt, ReviewQueueQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
@@ -25,7 +24,6 @@ export interface RestOperations {
   trendingPage: Operation<PageQuery & { issue: string; language: string }, ListPage<{ item: TrendingRepo; rank: number }>>
   recommendationPage: Operation<PageQuery & { issue: string }, ListPage<Recommendation>>
   reportPage: Operation<PageQuery, ListPage<ReportIssue>>
-  prPage: Operation<PageQuery & PrQuery & { order?: string }, ListPage<PullRequest>>
   reviewCardPage: Operation<PageQuery & { order: 'count_desc' | 'count_asc' }, ListPage<Pick<ReviewCard, 'id' | 'doc_id' | 'question' | 'review_count' | 'last_reviewed_at'>>>
   reviewPointPage: Operation<PageQuery & { id: string }, ListPage<ReviewCard>>
   reviewSourcePage: Operation<PageQuery & { filter: string; categories: ReviewCategory[] }, ListPage<ReviewSource>>
@@ -51,11 +49,6 @@ export interface RestOperations {
   getReport: Operation<string, WeeklyReport>
   generateReport: Operation<void, QueuedJob>
   bookmarkRecommendation: Operation<SaveRecommendation, Bookmark>
-
-  listPrs: Operation<PrQuery | void, PullRequest[]>
-  prOverview: Operation<void, PrOverview>
-  syncPrs: Operation<void, QueuedJob>
-  ackPr: Operation<string, PullRequest>
 
   deleteReviewSource: Operation<string, null>
   uploadReviewSource: Operation<{ file: File; categories: ReviewCategory[] }, ReviewSource>

@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -121,11 +120,9 @@ func run(check, enableWorkers bool) error {
 	}
 	bookmarks := service.NewBookmarkService(repositories, jobs, time.Now)
 	system := service.NewSystemService(repositories, jobs, deps.reservations, hub, service.SystemOptions{
-		Now: time.Now, PRMonitoringEnabled: strings.TrimSpace(cfg.GitHub.Username) != "",
-		PRSyncStaleAfter: time.Duration(cfg.GitHub.PRSyncStaleMinutes) * time.Minute,
+		Now: time.Now,
 	})
 	reports := service.NewReportService(repositories, jobs, bookmarks, time.Now)
-	prs := service.NewPRService(repositories, jobs, time.Now)
 	reviews := service.NewReviewService(repositories, time.Now)
 
 	var registrations []mq.Registration
@@ -137,21 +134,19 @@ func run(check, enableWorkers bool) error {
 		}
 		feeds := scraper.NewFeedClient(nil)
 		reviews.EnableImports(service.ReviewImports{Files: service.NewDiskDocuments(filepath.Join("data", "review-uploads")), Jobs: jobs, ParserAvailable: cfg.ParserServiceURL != "", Events: hub})
-		github := service.GitHubMonitor{Client: scraper.NewGitHubClient(cfg.GitHub.Token, deps.etags, nil)}
-		prs.Dates = github
 		registrations = (service.Workers{
 			Repos: repositories, Jobs: jobs, AI: structured,
 			Pages: pages, Documents: service.LocalDocumentLoader{ParserURL: cfg.ParserServiceURL},
 			Reports: service.WeeklySources{Trending: scraper.NewTrendingClient(nil), Feeds: feeds},
-			PRs:     github, PROwner: cfg.GitHub.Username, Mailer: notifier.NewSMTPMailer(cfg.SMTP, nil),
-			Events: hub, Now: time.Now,
+			Mailer:  notifier.NewSMTPMailer(cfg.SMTP, nil),
+			Events:  hub, Now: time.Now,
 		}).Registrations()
 		if err := mq.ValidateConsumers(registrations); err != nil {
 			return err
 		}
 		ledger = service.JobLedger{Runs: repositories.JobRuns, Reservations: deps.reservations, Now: time.Now, Changed: system.BroadcastSyncStatus}
 	}
-	options := []handler.WorkspaceOption{handler.WithDashboard(reports, prs, reviews)}
+	options := []handler.WorkspaceOption{handler.WithDashboard(reports, reviews)}
 	if manager != nil {
 		options = append(options, manager.Routes)
 	}

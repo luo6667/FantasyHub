@@ -5,7 +5,7 @@
 
 ## Problem Statement
 
-作为一名专注 Go 与 AI Agent 方向的个人开发者，日常技术积累分散在浏览器书签、PDF/Markdown 文档、RSS 订阅、GitHub Trending、自己的 GitHub PR 通知以及零散笔记中。信息存得下但查不到、看完容易忘、PR 反馈容易混在自己的操作里被漏看、热点和个人收藏之间没有关联推荐。
+作为一名专注 Go 与 AI Agent 方向的个人开发者，日常技术积累分散在浏览器书签、PDF/Markdown 文档、RSS 订阅、GitHub Trending以及零散笔记中。信息存得下但查不到、看完容易忘、热点和个人收藏之间没有关联推荐。
 
 ## Solution
 
@@ -14,18 +14,17 @@
 1. **收藏**：一键收藏链接（网页粘贴 / 浏览器插件），按自定义分类分组，自动抓取正文并异步生成标签和建议用途。
 2. **知识库**：支持导入 Markdown / PDF / RSS，建立基于 PostgreSQL + `pgvector` 与 CloudWeGo Eino 的混合检索 RAG 问答，回答流式输出、带引用编号并可定位原文，同时异步产出回答质量评审卡片。
 3. **热点周报**：按周在项目内生成 GitHub Trending 增量精选、AI 资讯与观点精选，并结合收藏与技术栈（Go / AI Agent）给出“与我相关推荐”与一键收藏，支持邮件通知。
-4. **PR 监控**：监控本人 GitHub 账号（`luo6667`）的 PR，只提醒他人新反馈与 CI 状态变化，遵守 GitHub API 限流与 ETag 缓存。
 5. **复习**：基于知识库导入内容自动抽取问答卡片，按遗忘曲线（1 / 3 / 7 天三档评分）安排复习间隔，展示记忆掌握分布与复习记录。
 
 ## User Stories
 
 ### 全局与工作台体验
-1. As a user, I want to switch between 收藏, 知识库, 热点周报, PR监控, and 复习 from a unified top navigation bar without a left sidebar, so that every page uses the full screen width consistently.
+1. As a user, I want to switch between 收藏, 知识库, 热点周报, and 复习 from a unified top navigation bar without a left sidebar, so that every page uses the full screen width consistently.
 2. As a user, I want consistent Fantasy Hub branding and cream editorial styling across all five pages (replacing the legacy “问枢” branding from the knowledge base mockup), so that the workbench feels cohesive.
 3. As a user, I want to see a sync status pill on the right side of the top navigation bar (e.g., `已同步 86% · 2小时前`), so that I always know whether indexing and monitoring are up to date.
-4. As a user, I want global search in the top navigation bar to quickly locate bookmarks, knowledge documents, and PRs, so that I do not have to switch tabs just to find something.
-5. As a user, I want opening the workbench to automatically trigger a catch-up check (PR poll if stale > 15 min, current week report if missing, daily review reminder if due), so that I get fresh data without running 24/7 cron jobs on my laptop.
-6. As a user, I want real-time WebSocket notifications when a PR receives new feedback, a background ingest finishes, a weekly report is ready, or an answer review card completes, so that the UI updates without manual refreshing.
+4. As a user, I want global search in the top navigation bar to quickly locate bookmarks and knowledge documents, so that I do not have to switch tabs just to find something.
+5. As a user, I want opening the workbench to automatically trigger a catch-up check (current week report if missing, daily review reminder if due), so that I get fresh data without running 24/7 cron jobs on my laptop.
+6. As a user, I want real-time WebSocket notifications when a background ingest finishes, a weekly report is ready, or an answer review card completes, so that the UI updates without manual refreshing.
 
 ### 1. 收藏
 7. As a user, I want to paste a URL to bookmark it and choose a purpose (`learn` / `use` / `reference` / `interview` / `inspire` / `tool`), so that every bookmark is organized by how I intend to use it.
@@ -53,13 +52,6 @@
 25. As a user, I want a “与我相关推荐” section tailored to my bookmarks and Go / AI Agent tech stack with recommendation reasons and one-click bookmarking, so that hotspots translate directly into my workflow.
 26. As a user, I want optional SMTP email notification when a new weekly report is generated, so that I notice new issues even when away from the tab.
 
-### 4. PR 监控
-27. As a user, I want to monitor PRs for my GitHub account (`luo6667`) including new comments, reviews, CI/check changes, merges/closes, and maintainer requests, so that I never miss feedback.
-28. As a user, I want the monitor to ignore my own actions and only alert on new external feedback, so that alerts stay high-signal.
-29. As a user, I want to filter PRs by `all` / `pending_review` / `has_feedback` / `ci_failed` / `merged`, view CI pass-rate overview, see a “需要你的反馈” list, and view weekly PR activity trends, so that I can triage quickly.
-30. As a user, I want GitHub API calls to use my token, Redis caching, and `ETag` / `If-None-Match` conditional requests, so that I stay well within rate limits.
-31. As a user, I want to acknowledge a feedback alert to clear its unread state, so that my triage list reflects reality.
-
 ### 5. 复习
 32. As a user, I want review flashcards automatically extracted from imported knowledge base documents (no manual quiz creation), so that review material stays grounded in what I imported.
 33. As a user, I want to flip a card to see its reference answer and source citation link, so that I can jump back to the exact section if confused.
@@ -76,7 +68,7 @@
 - **Async Queue Topology**: RabbitMQ topology (`fh.tasks`, `fh.retry`, `fh.dlx`, 7 business queues + `q.dlq.tasks`) with manual ACK, bounded retries with delayed re-queueing, QoS prefetch limits, and idempotent consumers (see `docs/03-rabbitmq-topology.md`).
 - **AI / RAG Pipeline**: CloudWeGo Eino orchestrates ingestion, hybrid retrieval (vector + keyword + RRF + optional rerank), SSE streaming Q&A with `[n]` citation enforcement, structured JSON outputs for bookmark enrichment / flashcards / weekly reports, and asynchronous two-stage review cards (deterministic citation check followed by LLM-as-a-Judge). Full flow in `docs/04-eino-rag-pipeline.md`.
 - **Frontend Architecture (`web/`)**: Vue 3 + TypeScript + Vite + Tailwind CSS + Element Plus + ECharts + Pinia + Axios. Cream editorial design tokens defined upfront; Mock mode (`VITE_USE_MOCK`) mirrors API contract 100% so frontend completes independently before Mac integration.
-- **API & Realtime Contract**: Unified `{code, data, msg}` envelope, `snake_case` fields, `RFC3339` timestamps, REST endpoints across all 5 pages, SSE event protocol (`citations`, `delta`, `done`, `error`), and WebSocket event protocol (`sync.status`, `bookmark.ready`, `kb.doc.status`, `kb.review.ready`, `report.ready`, `pr.feedback`, `review.due`). Full contract in `docs/05-api-contract.md`.
+- **API & Realtime Contract**: Unified `{code, data, msg}` envelope, `snake_case` fields, `RFC3339` timestamps, REST endpoints across all 4 pages, SSE event protocol (`citations`, `delta`, `done`, `error`), and WebSocket event protocol (`sync.status`, `bookmark.ready`, `kb.doc.status`, `kb.review.ready`, `report.ready`, `review.due`). Full contract in `docs/05-api-contract.md`.
 - **Browser Extension (`extension/`)**: Minimal Manifest V3 popup calling local `POST /api/bookmarks`.
 
 ## Testing Decisions
@@ -84,10 +76,10 @@
 - **Testing Principle**: Test observable external behavior across high-level seams (HTTP handlers/SSE streams, service catch-up logic, MQ consumer retry/idempotency, RAG fusion/citation checking, forgetting-curve scheduling) rather than internal private helpers.
 - **Key Seams to Verify**:
   1. **API Contract Seam (Backend & Frontend)**: Request/response shapes, `{code, data, msg}` envelope, enum validation, error codes, and SSE event ordering (`citations` → `delta*` → `done`).
-  2. **Pure Domain Logic Seam (No DB/Docker needed now)**: RRF fusion scoring, deterministic `[n]` citation verification, forgetting-curve interval calculation (`forgot`/`vague`/`remembered` → `1`/`3`/`7` days & mastery state transitions), PR external-feedback filtering (ignoring `author == luo6667`), and startup catch-up decision rules.
+  2. **Pure Domain Logic Seam (No DB/Docker needed now)**: RRF fusion scoring, deterministic `[n]` citation verification, forgetting-curve interval calculation (`forgot`/`vague`/`remembered` → `1`/`3`/`7` days & mastery state transitions), and startup catch-up decision rules.
   3. **Queue & Adapter Seam (Mocked interfaces)**: RabbitMQ retry/DLQ routing decisions and idempotent skipping of already-`ready` jobs; web scraper degradation when fetch fails.
-  4. **End-to-End Acceptance Seam (On Mac after Docker/Ollama up)**: Real link bookmark enrichment, real Markdown/PDF ingest + `bge-m3` RAG QA + async review card, weekly report generation + one-click bookmark, `luo6667` PR ETag sync, 3-tier card rating, WS notifications, and SMTP email delivery.
-- **Frontend Verification**: Type-check (`vue-tsc`), production build (`vite build`), and browser visual verification of all 5 pages in mock mode against the cream editorial mockups before integration.
+  4. **End-to-End Acceptance Seam (On Mac after Docker/Ollama up)**: Real link bookmark enrichment, real Markdown/PDF ingest + `bge-m3` RAG QA + async review card, weekly report generation + one-click bookmark, 3-tier card rating, WS notifications, and SMTP email delivery.
+- **Frontend Verification**: Type-check (`vue-tsc`), production build (`vite build`), and browser visual verification of all 4 pages in mock mode against the cream editorial mockups before integration.
 
 ## Out of Scope
 

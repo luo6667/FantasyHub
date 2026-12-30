@@ -9,7 +9,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -22,7 +21,6 @@ type Config struct {
 	ParserServiceURL string
 	AI               AI
 	JinaReader       Endpoint
-	GitHub           GitHub
 	SMTP             SMTP
 }
 
@@ -63,12 +61,6 @@ type AIModel struct {
 
 type AI struct {
 	Chat AIModel
-}
-
-type GitHub struct {
-	Username           string
-	Token              string
-	PRSyncStaleMinutes int
 }
 
 type SMTP struct {
@@ -127,10 +119,6 @@ func Load(paths ...string) (Config, error) {
 			BaseURL: value("JINA_READER_BASE_URL", "https://r.jina.ai/"),
 			APIKey:  value("JINA_READER_API_KEY", ""),
 		},
-		GitHub: GitHub{
-			Username: value("GITHUB_USERNAME", "luo6667"),
-			Token:    value("GITHUB_TOKEN", ""),
-		},
 		SMTP: SMTP{
 			Host:     value("SMTP_HOST", ""),
 			User:     value("SMTP_USER", ""),
@@ -149,7 +137,6 @@ func Load(paths ...string) (Config, error) {
 		{"SERVER_PORT", "8080", 1, 65535, &cfg.Server.Port},
 		{"DB_PORT", "5432", 1, 65535, &cfg.Postgres.Port},
 		{"REDIS_DB", "0", 0, math.MaxInt32, &cfg.Redis.DB},
-		{"PR_SYNC_STALE_MINUTES", "15", 1, int(math.MaxInt64 / int64(time.Minute)), &cfg.GitHub.PRSyncStaleMinutes},
 		{"SMTP_PORT", "465", 1, 65535, &cfg.SMTP.Port},
 	} {
 		n, err := strconv.Atoi(strings.TrimSpace(value(setting.key, setting.fallback)))

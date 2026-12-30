@@ -18,7 +18,6 @@
 | `q.review.import` | `review.import` | `2` | 2 | 30s / 120s | `q.dlq.tasks` | 读取正文、抽取知识点、保存复习卡片和原文位置 |
 | `q.report.weekly` | `report.weekly` | `1` | 2 | 60s / 300s | `q.dlq.tasks` | 抓 GitHub Trending / AI 资讯 → Eino 总结点评与推荐 → 写库 → 投递 `report.notify` |
 | `q.report.notify` | `report.notify` | `1` | 3 | 60s / 180s / 600s | `q.dlq.tasks` | 通过 SMTP 发送本周报告生成通知邮件 |
-| `q.pr.sync` | `pr.sync` | `1` | 2 | 30s / 120s | `q.dlq.tasks` | 调 GitHub API（带 token + Redis ETag）同步 `luo6667` PR → 识别新反馈 → WS 推送 |
 
 ### 统一死信与延迟重试策略
 - 主队列声明 `x-dead-letter-exchange: fh.dlx`、`x-dead-letter-routing-key: dlq.tasks`。
@@ -42,7 +41,3 @@
   }
 }
 ```
-
-### GitHub 限流
-
-当 GitHub 返回的等待时间超过当前重试档位，消费者将消息发到 fh.retry 下的 pr.sync.cooldown 路由。专用队列 q.pr.sync.cooldown 使用单条消息的 expiration 等待，过期后回流 fh.tasks 的 pr.sync 路由。普通瞬时错误仍按原档位重试。

@@ -25,21 +25,21 @@ func PublishTask(ctx context.Context, publisher Publisher, message Envelope) err
 	if message.Attempt != 0 {
 		return fmt.Errorf("%w: initial attempt must be zero", ErrInvalidEnvelope)
 	}
-	return publishEnvelope(ctx, publisher, TasksExchange, string(message.EventType), message, "")
+	return publishEnvelope(ctx, publisher, TasksExchange, string(message.EventType), message)
 }
 
-func publishEnvelope(ctx context.Context, publisher Publisher, exchange, key string, message Envelope, expiration string) error {
+func publishEnvelope(ctx context.Context, publisher Publisher, exchange, key string, message Envelope) error {
 	body, err := json.Marshal(message)
 	if err != nil {
 		return fmt.Errorf("encode task envelope: %w", err)
 	}
 	if err := publisher.Publish(ctx, exchange, key, amqp.Publishing{
-		ContentType: "application/json",
-		Expiration:  expiration, DeliveryMode: amqp.Persistent,
-		MessageId: message.JobID.String(),
-		Timestamp: message.CreatedAt,
-		Type:      string(message.EventType),
-		Body:      body,
+		ContentType:  "application/json",
+		DeliveryMode: amqp.Persistent,
+		MessageId:    message.JobID.String(),
+		Timestamp:    message.CreatedAt,
+		Type:         string(message.EventType),
+		Body:         body,
 	}); err != nil {
 		return fmt.Errorf("publish %s/%s: %w", exchange, key, err)
 	}

@@ -67,7 +67,6 @@ func (db *memoryDatabase) repositories() *Repositories {
 		Documents:            newMemoryTable(db, "Documents", func(row *model.ReviewDocument) *uuid.UUID { return &row.ID }),
 		Chunks:               memoryChunks{newMemoryTable(db, "Chunks", func(row *model.ReviewChunk) *uuid.UUID { return &row.ID })},
 		Reports:              newMemoryTable(db, "Reports", func(row *model.WeeklyReport) *uuid.UUID { return &row.ID }),
-		PullRequests:         newMemoryTable(db, "PullRequests", func(row *model.GitHubPR) *uuid.UUID { return &row.ID }),
 		DeleteReviewCard:     db.deleteReviewCard,
 		ReviewCards:          newMemoryTable(db, "ReviewCards", func(row *model.ReviewCard) *uuid.UUID { return &row.ID }),
 		ReviewLogs:           newMemoryTable(db, "ReviewLogs", func(row *model.ReviewLog) *uuid.UUID { return &row.ID }),

@@ -91,25 +91,6 @@ func (v MasteryState) Valid() bool {
 	}
 }
 
-type PRFilter string
-
-const (
-	PRFilterAll           PRFilter = "all"
-	PRFilterPendingReview PRFilter = "pending_review"
-	PRFilterHasFeedback   PRFilter = "has_feedback"
-	PRFilterCIFailed      PRFilter = "ci_failed"
-	PRFilterMerged        PRFilter = "merged"
-)
-
-func (v PRFilter) Valid() bool {
-	switch v {
-	case PRFilterAll, PRFilterPendingReview, PRFilterHasFeedback, PRFilterCIFailed, PRFilterMerged:
-		return true
-	default:
-		return false
-	}
-}
-
 type BookmarkSource string
 
 const (
@@ -174,59 +155,6 @@ const (
 func (v ReportStatus) Valid() bool {
 	switch v {
 	case ReportStatusGenerating, ReportStatusReady, ReportStatusFailed:
-		return true
-	default:
-		return false
-	}
-}
-
-type PRState string
-
-const (
-	PRStateOpen   PRState = "open"
-	PRStateClosed PRState = "closed"
-	PRStateMerged PRState = "merged"
-)
-
-func (v PRState) Valid() bool {
-	switch v {
-	case PRStateOpen, PRStateClosed, PRStateMerged:
-		return true
-	default:
-		return false
-	}
-}
-
-type CIStatus string
-
-const (
-	CIStatusPassed  CIStatus = "passed"
-	CIStatusFailed  CIStatus = "failed"
-	CIStatusPending CIStatus = "pending"
-	CIStatusUnknown CIStatus = "unknown"
-)
-
-func (v CIStatus) Valid() bool {
-	switch v {
-	case CIStatusPassed, CIStatusFailed, CIStatusPending, CIStatusUnknown:
-		return true
-	default:
-		return false
-	}
-}
-
-type PRReviewState string
-
-const (
-	PRReviewStatePending          PRReviewState = "pending"
-	PRReviewStateApproved         PRReviewState = "approved"
-	PRReviewStateChangesRequested PRReviewState = "changes_requested"
-	PRReviewStateCommented        PRReviewState = "commented"
-)
-
-func (v PRReviewState) Valid() bool {
-	switch v {
-	case PRReviewStatePending, PRReviewStateApproved, PRReviewStateChangesRequested, PRReviewStateCommented:
 		return true
 	default:
 		return false

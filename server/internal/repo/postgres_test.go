@@ -27,15 +27,15 @@ func TestPostgresRepositoryUpdateUsesIDAndPersistsZeroValues(t *testing.T) {
 	}
 	id := uuid.New()
 	repositories := repo.NewPostgres(db)
-	row := model.GitHubPR{ID: id, HasNewFeedback: false, Labels: []byte("[]")}
-	if err := repositories.PullRequests.Update(context.Background(), row); !errors.Is(err, repo.ErrNotFound) {
+	row := model.Bookmark{ID: id, Title: "", Tags: []string{}}
+	if err := repositories.Bookmarks.Update(context.Background(), row); !errors.Is(err, repo.ErrNotFound) {
 		t.Fatalf("dry-run update returned %v", err)
 	}
 	sql := sqlLog.String()
-	if !strings.Contains(sql, `UPDATE "github_prs" SET`) ||
-		!strings.Contains(sql, `"has_new_feedback"=false`) ||
+	if !strings.Contains(sql, `UPDATE "bookmarks" SET`) ||
+		!strings.Contains(sql, `"title"=''`) ||
 		!strings.Contains(sql, `WHERE "id" = '`+id.String()+`'`) ||
 		strings.Contains(sql, `SET "id"=`) {
-		t.Fatalf("unexpected PR update query: %s", sql)
+		t.Fatalf("unexpected bookmark update query: %s", sql)
 	}
 }

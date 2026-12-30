@@ -3,7 +3,7 @@
 > **设计方向**：**方案 C（温润建筑石感杂志风 · Light Mode）** + **方案 B（曜石工作室暗夜风 · Dark Mode）** + **全局日夜切换开关** + **DawnUI 启发的高质感微交互体系**。
 >
 > **执行原则**：
-> 1. **只重构 UI 视觉、主题系统与微交互**，不破坏现有 5 大模块（收藏 / 知识库 / 热点周报 / PR监控 / 复习）的核心布局骨架、路由、API 与状态管理逻辑。
+> 1. **只重构 UI 视觉、主题系统与微交互**，不破坏现有 4 大模块（收藏 / 知识库 / 热点周报 / 复习）的核心布局骨架、路由、API 与状态管理逻辑。
 > 2. **禁止新增无关重型依赖**（继续沿用项目已有的 Vue 3 + Tailwind v4 + Element Plus + ECharts + Lucide Vue）。
 > 3. **禁止“AI 味”视觉**：禁用紫蓝渐变、重阴影、霓虹发光、满屏圆角 `rounded-2xl`、无意义的装饰圆点/虚线。
 > 4. **严格尊重 `prefers-reduced-motion`**，所有非必要动画必须可降级。
@@ -261,14 +261,8 @@
 - 移除 `--report-paper`、`--report-border`、`--report-rule`、`--report-gold`、`--report-green`、`--report-soft`。
 - **去掉 `h1::after` 手绘下划线与 `.report-intro::after` 点阵装饰波浪**；改为极简 `ISSUE 042 · 2026 W52` 等宽眉标 + 优雅衬线大标题。
 - 中间的「编辑导读」升级为 **深黑 Spotlight 焦点卡**（`--color-spotlight`），链接用暖橙 `--color-accent`。
-- 右侧 4 项 KPI 合并进同一张纯净卡片，内部分割用 `1px` 细线；榜单序号 `01 / 02 / 03` 使用大号衬线 + 赤陶暖橙。
+- 右侧 3 项 KPI 合并进同一张纯净卡片，内部分割用 `1px` 细线；榜单序号 `01 / 02 / 03` 使用大号衬线 + 赤陶暖橙。
 - 「趋势项目榜」语言筛选改成统一胶囊分段条；推荐区卡片去除虚线分隔，改用 `1px` 实细线。
-
-### 5.4 PR 监控（[prs.css](file:///Users/a123456/Developer/zsk/web/src/views/prs/prs.css)）
-- 移除 `--pr-paper`、`--pr-line`、`--pr-rule`、`--pr-wash`、`--pr-green`、`--pr-orange`。
-- KPI 卡片去除偏黄渐变，使用统一 `--color-paper` + 极简圆形状态图标。
-- CI 状态芯片统一映射语义 Token（`passed` / `failed` / `pending` / `unknown`），确保暗夜模式下对比度 ≥ 4.5:1。
-- 列表行 hover 轻微高亮 `--color-wash`；搜索命中态改为左侧 `2px` `--color-accent` 竖条。
 
 ### 5.5 复习闪卡（[reviews.css](file:///Users/a123456/Developer/zsk/web/src/views/reviews/reviews.css)）
 - 移除 `--rv-border`、`--rv-rule`、`--rv-paper`、`--rv-brown`、`--rv-wash`、`--rv-highlight`、`--rv-accent`。
@@ -283,13 +277,12 @@
 
 ## 六、ECharts 图表双主题联动改造
 
-当前项目中有 4 处图表文件硬编码了暖黄色 hex，**必须改为随当前主题动态读取 CSS 变量或传入 `isDark` 参数**，否则切换暗夜模式时图表会刺眼或看不清文字：
+当前项目中有多处图表文件硬编码了暖黄色 hex，**必须改为随当前主题动态读取 CSS 变量或传入 `isDark` 参数**，否则切换暗夜模式时图表会刺眼或看不清文字：
 
 | 文件 | 硬编码旧色值示例 | 改造方案 |
 | --- | --- | --- |
 | [WorkbenchChart.vue](file:///Users/a123456/Developer/zsk/web/src/components/WorkbenchChart.vue) | 无主题监听 | 保持轻量，接收 `option` 变化自动 `setOption(..., { notMerge: true })`；在调用处用 `computed(() => optionFn(data, isDark.value))` 触发重绘。 |
 | [reports/chartOptions.ts](file:///Users/a123456/Developer/zsk/web/src/views/reports/chartOptions.ts) | `#bc7328`, `#5b4731`, `#352518`, `#bb5c1b` | 使用 `--chart-accent`、`--chart-label`、`--color-ink`，并给 tooltip 配置深/浅自适应背景与边框。 |
-| [prs/chartOptions.ts](file:///Users/a123456/Developer/zsk/web/src/views/prs/chartOptions.ts) | `#fcf4e8`, `#e0caae`, `#6c5847`, `#d77d2e`, `#62884e` | 饼图描边改用 `--chart-pie-border`；坐标轴与标签改用 `--chart-axis`、`--chart-label`；趋势线改用 `--chart-accent` 与 `--chart-success`。 |
 | [reviews/chartOptions.ts](file:///Users/a123456/Developer/zsk/web/src/views/reviews/chartOptions.ts) | `#dec9ac`, `#6e5741`, `#eadbc6`, `#9f602d`, `#fff7e8` | 虚线网格改用 `--chart-grid`；遗忘曲线改用 `--chart-accent`；环形描边改用 `--chart-pie-border`。 |
 
 > **小技巧**：创建一个 `web/src/utils/chartTheme.ts`，集中读取 `isDark` 对应的图表色板对象（不要只在 `onMounted` 读取一次 `getComputedStyle`，确保切换主题时立即响应式刷新）。
@@ -310,8 +303,8 @@
 
 ### B. 筛选、列表与卡片微交互
 7. **横向筛选条渐隐遮罩（Scroll Fade Mask）**：窄屏下横向滚动的分类/用途胶囊条，左右边缘自动根据 `scrollLeft` 显示渐变透明遮罩与轻巧左右滚动按钮（**直接解决 DawnUI `/components/` 胶囊被生硬裁切的问题**）。
-8. **筛选切换分段滑块**：收藏页用途筛选（`全部 / 即用 / 参考 / ...`）、热点周报语言筛选、PR 状态筛选全部复用轻量滑动胶囊背景组件。
-9. **列表项平滑 Hover 与左侧指示条**：文档行、收藏行、PR 行 hover 时轻微提亮底色；搜索高亮/当前选中项从左侧滑出 `2px` 暖橙竖条。
+8. **筛选切换分段滑块**：收藏页用途筛选（`全部 / 即用 / 参考 / ...`）、热点周报语言筛选全部复用轻量滑动胶囊背景组件。
+9. **列表项平滑 Hover 与左侧指示条**：文档行和收藏行 hover 时轻微提亮底色；搜索高亮/当前选中项从左侧滑出 `2px` 暖橙竖条。
 10. **Spotlight 焦点卡微光边缘（Cursor-Aware Subtle Glow）**：在深黑的「今日精选摘要」「编辑导读」卡片上，鼠标移动时极低透明度的径向暖光（`rgba(255, 100, 45, 0.08)`）轻微跟随光标，制造高级材质感（暗夜模式下尤为惊艳）。
 11. **按钮触感按压回弹（Tactile Press）**：主按钮与图标按钮在 `:active` 时做 `transform: scale(0.97)`（`90ms`），松开回弹，手感干脆。
 12. **图片 Blur-up 骨架屏**：收藏图标、周报封面、新闻缩略图加载前显示平滑 Shimmer 骨架占位，加载完成后 `opacity 0 → 1` 淡入，杜绝白闪/黑块。
@@ -327,7 +320,7 @@
 ### D. 复习闪卡与热点周报专属
 19. **闪卡 3D 翻面动画（Flip Transition）**：点击卡片或按 `Space` 键查看答案时，卡片执行优雅的 `rotateY` 翻面或柔和纵向展开 + 淡入过渡（降级时纯淡入），背面清晰展示答案与来源跳转。
 20. **评分按钮快捷键联动回弹**：按键盘 `1 / 2 / 3` 评分时，对应的「忘记 / 模糊 / 记住」按钮同步触发按压高亮状态，并在切换下一张卡片时执行轻巧的左滑退场 / 右滑入场（`translateX(12px)`）。
-21. **Sparkline 与图表平滑交互**：热点周报 KPI 微折线与 PR 趋势图 Hover 时开启细线十字准星与紧凑主题化浮窗，显示具体日期与增量。
+21. **Sparkline 与图表平滑交互**：热点周报 KPI 微折线 Hover 时开启细线十字准星与紧凑主题化浮窗，显示具体日期与增量。
 22. **可折叠说明 / FAQ / 详情平滑高度动画**：使用 CSS `grid-template-rows: 0fr → 1fr` 实现折叠区域无抖动展开收起，同时 `+` 号图标旋转 `45°` 变为 `×`。
 23. **顶栏与页面级过渡（Route Transition）**：切换 5 个模块时内容区域执行极克制的 `opacity 0 → 1` + `translateY(6px → 0)`（`180ms`），既丝滑又不拖慢效率。
 
@@ -344,7 +337,7 @@
 ### 实施顺序（建议分 4 个独立小步提交）
 1. **底座与主题**：更新 `web/index.html`（防闪烁脚本）、重写 `web/src/styles/tokens.css` 与 `web/src/styles/main.css`、新增 `web/src/composables/useTheme.ts` 与 `web/src/utils/chartTheme.ts`。
 2. **顶栏与全局壳层**：重构 `AppHeader.vue`（居中滑动胶囊导航、精简右区、日夜切换开关、毛玻璃滚动态）与 `workbench.css`（`⌘K` 弹窗主题化 + 快捷动作）。
-3. **5 个核心视图换肤与图表适配**：依次改造 `bookmarks` → `knowledge` → `reports` → `prs` → `reviews`，同步清理各模块旧的局部变量与硬编码色值，适配 `chartOptions.ts`。
+3. **4 个核心视图换肤与图表适配**：依次改造 `bookmarks` → `knowledge` → `reports` → `reviews`，同步清理各模块旧的局部变量与硬编码色值，适配 `chartOptions.ts`。
 4. **微交互打磨**：补充横向筛选遮罩、Spotlight 微光、引用双向联动、闪卡翻面、复制对勾 morph、图片骨架屏与路由过渡。
 
 ### 验收清单

@@ -56,7 +56,7 @@ func TestMemoryHonorsCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	jobs := repo.NewMemory().JobRuns
-	run := model.JobRun{ID: uuid.New(), JobType: "pr.sync", Status: model.JobStatusQueued}
+	run := model.JobRun{ID: uuid.New(), JobType: "review.import", Status: model.JobStatusQueued}
 	if err := jobs.Create(ctx, &run); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Create with cancelled context returned %v", err)
 	}

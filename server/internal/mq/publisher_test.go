@@ -64,7 +64,7 @@ func TestPublishTaskUsesDocumentedEnvelope(t *testing.T) {
 
 func TestPublishTaskRejectsInvalidEnvelope(t *testing.T) {
 	publisher := &fakePublisher{}
-	envelope, err := mq.NewEnvelope(uuid.New(), mq.PRSync, "pr:sync", time.Now(), nil)
+	envelope, err := mq.NewEnvelope(uuid.New(), mq.ReportWeekly, "report:test", time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

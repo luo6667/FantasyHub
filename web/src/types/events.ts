@@ -1,5 +1,4 @@
 import type { EnrichStatus } from './bookmarks'
-import type { PrFeedbackReason } from './prs'
 import type { SyncStatus } from './system'
 
 type EventUnion<Payloads, Extra = object> = {
@@ -12,7 +11,6 @@ export interface RealtimeEvents {
   'review.source.status': { doc_id: string }
   'report.failed': { issue_key: string }
   'report.ready': { issue_key: string; status: 'ready' }
-  'pr.feedback': { pr_id: string; repo: string; title: string; reason: PrFeedbackReason }
   'review.due': { due_count: number }
 }
 

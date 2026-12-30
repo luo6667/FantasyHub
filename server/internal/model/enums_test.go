@@ -23,8 +23,6 @@ func TestAPIEnums(t *testing.T) {
 			func(s string) bool { return model.ReviewRating(s).Valid() }},
 		{"mastery_state", []string{"new", "learning", "fading", "mastered"}, "ready",
 			func(s string) bool { return model.MasteryState(s).Valid() }},
-		{"pr_filter", []string{"all", "pending_review", "has_feedback", "ci_failed", "merged"}, "open",
-			func(s string) bool { return model.PRFilter(s).Valid() }},
 	}
 
 	for _, test := range tests {

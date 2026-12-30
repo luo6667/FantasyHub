@@ -9,7 +9,6 @@ import (
 	"github.com/luo6667/fantasy-hub/server/internal/config"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
-	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -19,7 +18,6 @@ type dependencies struct {
 	reservations repo.Reservations
 	broker       *mq.RabbitMQ
 	publisher    mq.Publisher
-	etags        scraper.ETagCache
 	close        func()
 }
 
@@ -61,7 +59,7 @@ func buildDependencies(ctx context.Context, cfg config.Config, connected bool) (
 	}
 	return dependencies{
 		pool: pool, repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache},
-		broker: broker, publisher: broker, etags: scraper.RedisETagCache{Client: cache},
+		broker: broker, publisher: broker,
 		close: func() {
 			_ = cache.Close()
 			_ = pool.Close()

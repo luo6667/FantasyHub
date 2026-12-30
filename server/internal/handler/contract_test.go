@@ -21,10 +21,9 @@ func TestWorkspaceRoutesCoverThePublishedContract(t *testing.T) {
 	bookmarks := service.NewBookmarkService(repositories, jobs, time.Now)
 	system := service.NewSystemService(repositories, jobs, repo.NewMemoryReservations(time.Now), hub, service.SystemOptions{Now: time.Now})
 	reports := service.NewReportService(repositories, jobs, bookmarks, time.Now)
-	prs := service.NewPRService(repositories, jobs, time.Now)
 	reviews := service.NewReviewService(repositories, time.Now)
 	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub,
-		handler.WithDashboard(reports, prs, reviews))
+		handler.WithDashboard(reports, reviews))
 
 	routes, ok := router.(interface{ Routes() gin.RoutesInfo })
 	if !ok {
@@ -61,11 +60,6 @@ GET /api/reports/latest
 GET /api/reports/:issue_key
 POST /api/reports/generate
 POST /api/reports/recommendations/bookmark`,
-		"prs": `
-GET /api/prs
-GET /api/prs/overview
-POST /api/prs/sync
-POST /api/prs/:id/ack`,
 		"reviews": `
 GET /api/reviews/sources
 POST /api/reviews/sources/upload

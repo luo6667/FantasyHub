@@ -6,13 +6,10 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
-	"regexp"
 	"strings"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
-
-var githubLogin = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$`)
 
 // Check validates settings without opening connections or starting workers.
 func (c Config) Check() error {
@@ -48,9 +45,6 @@ func (c Config) Check() error {
 	}
 	if strings.TrimSpace(c.AI.Chat.Model) == "" {
 		problems = append(problems, errors.New("enabled AI endpoints require model names"))
-	}
-	if c.GitHub.Username != "" && !githubLogin.MatchString(c.GitHub.Username) {
-		problems = append(problems, errors.New("GITHUB_USERNAME is invalid"))
 	}
 	if strings.TrimSpace(c.SMTP.Host) != "" {
 		_, fromErr := mail.ParseAddress(c.SMTP.From)

@@ -15,7 +15,6 @@ const (
 	ReviewImport   EventType = "review.import"
 	ReportWeekly   EventType = "report.weekly"
 	ReportNotify   EventType = "report.notify"
-	PRSync         EventType = "pr.sync"
 
 	TasksExchange = "fh.tasks"
 	RetryExchange = "fh.retry"
@@ -35,7 +34,6 @@ var taskSpecs = [...]taskSpec{
 	{ReviewImport, 2, []time.Duration{30 * time.Second, 120 * time.Second}},
 	{ReportWeekly, 1, []time.Duration{60 * time.Second, 300 * time.Second}},
 	{ReportNotify, 1, []time.Duration{60 * time.Second, 180 * time.Second, 600 * time.Second}},
-	{PRSync, 1, []time.Duration{30 * time.Second, 120 * time.Second}},
 }
 
 func specFor(event EventType) (taskSpec, bool) {
@@ -67,12 +65,6 @@ func DeclareTopology(channel TopologyChannel) error {
 		return err
 	}
 
-	// Per-message expiration honours longer GitHub rate limit windows.
-	if err := declareBoundQueue(channel, "q.pr.sync.cooldown", RetryExchange, "pr.sync.cooldown", amqp.Table{
-		"x-dead-letter-exchange": TasksExchange, "x-dead-letter-routing-key": string(PRSync),
-	}); err != nil {
-		return err
-	}
 	for _, spec := range taskSpecs {
 		eventKey := string(spec.event)
 		if err := declareBoundQueue(channel, "q."+eventKey, TasksExchange, eventKey, amqp.Table{

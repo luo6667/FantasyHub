@@ -21,7 +21,6 @@ func TestGormTables(t *testing.T) {
 		{model.ReviewDocument{}, "review_documents", "id title categories source_type file_path file_size_bytes status error_msg created_at updated_at"},
 		{model.ReviewChunk{}, "review_chunks", "id doc_id chunk_index heading_path page_no content"},
 		{model.WeeklyReport{}, "weekly_reports", "id issue_key issue_no period_start period_end ai_summary metrics trending_repos ai_news ai_opinions keyword_trends recommendations status notified_at error_msg created_at updated_at"},
-		{model.GitHubPR{}, "github_prs", "id repo_full_name pr_number title url state author base_branch head_branch ci_status ci_passed_count ci_total_count has_new_feedback review_state comment_count labels last_feedback_by last_feedback_summary last_feedback_at github_updated_at synced_at"},
 		{model.ReviewCard{}, "review_cards", "id doc_id chunk_id heading_path question answer hint difficulty tags mastery_state interval_days ease_factor review_count next_review_at last_reviewed_at created_at updated_at"},
 		{model.ReviewLog{}, "review_logs", "id card_id rating interval_days retention_est reviewed_at"},
 		{model.JobRun{}, "job_runs", "id job_type dedupe_key status payload error_msg started_at finished_at created_at"},

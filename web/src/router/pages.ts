@@ -1,4 +1,4 @@
-import { Bookmark, GitPullRequest, GraduationCap, Sparkles } from '@lucide/vue'
+import { Bookmark, GraduationCap, Sparkles } from '@lucide/vue'
 
 export const pages = [
   {
@@ -14,16 +14,8 @@ export const pages = [
     path: '/reports',
     label: '热点周报',
     title: '本周热点报告',
-    description: 'GitHub 开源趋势 × AI 前沿动态 × PR 监控。',
+    description: 'GitHub 开源趋势 × AI 前沿动态。',
     icon: Sparkles,
-  },
-  {
-    name: 'prs',
-    path: '/prs',
-    label: 'PR监控',
-    title: 'PR 监控',
-    description: '查看 PR 最新动态、CI 状态与待处理反馈。',
-    icon: GitPullRequest,
   },
   {
     name: 'reviews',

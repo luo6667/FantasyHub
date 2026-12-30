@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strconv"
-	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -84,8 +82,7 @@ func consumeDelivery(ctx context.Context, publisher Publisher, jobs JobStore, sp
 		if message.Attempt < message.MaxRetries && isRetryable(cause) {
 			next := message
 			next.Attempt++
-			key, expiration := retryRoute(spec, next.Attempt, cause)
-			if err := publishEnvelope(ctx, publisher, RetryExchange, key, next, expiration); err != nil {
+			if err := publishEnvelope(ctx, publisher, RetryExchange, retryRoutingKey(spec.event, next.Attempt), next); err != nil {
 				return 0, err
 			}
 			return JobRetryScheduled, nil
@@ -144,12 +141,4 @@ func isRetryable(err error) bool {
 	}
 	var timeout net.Error
 	return errors.As(err, &timeout) && timeout.Timeout()
-}
-
-func retryRoute(spec taskSpec, attempt int, cause error) (string, string) {
-	var limited interface{ RetryDelay() time.Duration }
-	if spec.event == PRSync && errors.As(cause, &limited) && limited.RetryDelay() > spec.retryDelays[attempt-1] {
-		return "pr.sync.cooldown", strconv.FormatInt(limited.RetryDelay().Milliseconds()+1, 10)
-	}
-	return retryRoutingKey(spec.event, attempt), ""
 }

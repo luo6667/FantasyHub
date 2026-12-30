@@ -23,7 +23,6 @@ export function parseRealtimeEvent(rawMessage: string): RealtimeEvent | undefine
     'review.source.status': () => strings(data, 'doc_id'),
     'report.failed': () => strings(data, 'issue_key'),
     'report.ready': () => strings(data, 'issue_key') && data.status === 'ready',
-    'pr.feedback': () => strings(data, 'pr_id', 'repo', 'title', 'reason'),
     'review.due': () => numbers(data, 'due_count'),
   }
   if (!Object.hasOwn(valid, type)) return undefined

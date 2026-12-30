@@ -72,7 +72,7 @@ func newWorkspaceFixture(t *testing.T) workspaceFixture {
 	jobs := service.NewJobDispatcher(repositories.JobRuns, broker, clock)
 	bookmarks := service.NewBookmarkService(repositories, jobs, clock)
 	system := service.NewSystemService(repositories, jobs, repo.NewMemoryReservations(clock), hub, service.SystemOptions{
-		Now: clock, PRMonitoringEnabled: true, PRSyncStaleAfter: 15 * time.Minute,
+		Now: clock,
 	})
 	router := handler.NewWorkspaceRouter([]string{"http://localhost:5173"}, bookmarks, system, hub)
 	return workspaceFixture{router: router, repos: repositories, broker: broker, hub: hub, now: now}
@@ -112,7 +112,7 @@ func parseWorkspaceResponse[T any](t *testing.T, response *httptest.ResponseReco
 func TestWorkspaceEmptySearchAndBookmarkListUseArrays(t *testing.T) {
 	fixture := newWorkspaceFixture(t)
 	rec := callWorkspace(fixture.router, http.MethodGet, "/api/system/search?q=", "")
-	assertJSON(t, rec, `{"code":0,"data":{"bookmarks":[],"documents":[],"prs":[]},"msg":"ok"}`)
+	assertJSON(t, rec, `{"code":0,"data":{"bookmarks":[],"documents":[]},"msg":"ok"}`)
 	rec = callWorkspace(fixture.router, http.MethodGet, "/api/bookmarks", "")
 	assertJSON(t, rec, `{"code":0,"data":[],"msg":"ok"}`)
 }

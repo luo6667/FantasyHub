@@ -130,10 +130,9 @@ button { transition: background-color 140ms ease, border-color 140ms ease, scale
 .fold-chevron { transition: rotate 160ms ease; }
 [aria-expanded="true"] .fold-chevron { rotate: 45deg; }
 
-:where(.bookmark-row, .pr-row) {
+:where(.bookmark-row) {
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-:where(.pr-row):hover { background-color: var(--color-wash); }
 
 .chart-loading {
   min-height: 1rem;

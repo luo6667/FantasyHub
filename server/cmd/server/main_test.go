@@ -52,7 +52,7 @@ func TestStartupReplaysQueuedIntentsAndRunsCompensationWhenReplayFails(t *testin
 			hub := ws.NewHub(nil)
 			t.Cleanup(hub.Close)
 			system := service.NewSystemService(r, jobs, repo.NewMemoryReservations(clock), hub, service.SystemOptions{
-				Now: clock, PRMonitoringEnabled: true, PRSyncStaleAfter: 15 * time.Minute,
+				Now: clock,
 			})
 			pendingID := uuid.New()
 			for _, row := range []model.JobRun{
@@ -60,7 +60,6 @@ func TestStartupReplaysQueuedIntentsAndRunsCompensationWhenReplayFails(t *testin
 					CreatedAt: now.Add(-time.Minute), Payload: json.RawMessage(`{"doc_id":"7580fa29-f4a0-484d-9f96-71869880c16b"}`)},
 				{JobType: "bookmark.enrich", DedupeKey: "bookmark:test", Status: model.JobStatusQueued,
 					CreatedAt: now.Add(-time.Minute), Payload: json.RawMessage(`{"_retry_attempt":1}`)},
-				{JobType: "pr.sync", DedupeKey: "pr:sync", Status: model.JobStatusSucceeded, CreatedAt: now.Add(-16 * time.Minute)},
 			} {
 				if err := r.JobRuns.Create(ctx, &row); err != nil {
 					t.Fatal(err)
@@ -70,11 +69,11 @@ func TestStartupReplaysQueuedIntentsAndRunsCompensationWhenReplayFails(t *testin
 			if !errors.Is(err, replayErr) {
 				t.Fatalf("startup error = %v, want %v", err, replayErr)
 			}
-			if !slices.Equal(broker.routes, []string{"fh.tasks/review.import", "fh.tasks/pr.sync", "fh.tasks/report.weekly"}) {
+			if !slices.Equal(broker.routes, []string{"fh.tasks/review.import", "fh.tasks/report.weekly"}) {
 				t.Fatalf("startup task routes = %v", broker.routes)
 			}
 			if broker.tasks[0].JobID != pendingID || broker.tasks[0].Attempt != 0 ||
-				string(broker.tasks[2].Payload) != `{"issue_key":"2026-W52"}` {
+				string(broker.tasks[1].Payload) != `{"issue_key":"2026-W52"}` {
 				t.Fatalf("startup envelopes = %+v", broker.tasks)
 			}
 		})

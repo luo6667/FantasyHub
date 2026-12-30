@@ -1,11 +1,9 @@
 import type { CatchUpResult, GlobalSearch } from '../types/system'
 import { emitMockEvent } from './events'
-import { needsPrSync, syncStatus } from './jobs'
-import { enqueuePrSync } from './prs'
+import { syncStatus } from './jobs'
 import { enqueueReport, hasCurrentReport } from './reports'
 import { documents, dueReviewCount } from './reviews'
 import { bookmarks } from './seed-bookmarks'
-import { prs } from './seed-prs'
 import { matches } from './utils'
 
 let lastReminderDate = ''
@@ -14,7 +12,6 @@ export const systemHandlers = {
   syncStatus,
   catchUp(): CatchUpResult {
     const triggered: CatchUpResult['triggered'] = []
-    if (needsPrSync() && enqueuePrSync()) triggered.push('pr.sync')
     if (!hasCurrentReport() && enqueueReport()) triggered.push('report.weekly')
 
     const due_review_count = dueReviewCount()
@@ -26,14 +23,12 @@ export const systemHandlers = {
     return { triggered, due_review_count }
   },
   search({ q }: { q: string }): GlobalSearch {
-    if (!q.trim()) return { bookmarks: [], documents: [], prs: [] }
+    if (!q.trim()) return { bookmarks: [], documents: [] }
     return {
       bookmarks: bookmarks.filter((item) => matches(q, item.title, item.url, ...item.tags)).slice(0, 8)
         .map(({ id, title, url }) => ({ id, title, url })),
       documents: documents.filter((item) => matches(q, item.title)).slice(0, 8)
         .map(({ doc_id, title, source_type }) => ({ id: doc_id, title, source_type })),
-      prs: prs.filter((item) => matches(q, item.title, item.repo_full_name, item.author, String(item.pr_number), '#' + item.pr_number)).slice(0, 8)
-        .map(({ id, title, repo_full_name, url }) => ({ id, title, repo_full_name, url })),
     }
   },
 }

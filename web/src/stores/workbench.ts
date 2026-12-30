@@ -2,14 +2,13 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { connectRealtime, request } from '../api'
 import type { RealtimeEvent } from '../types/events'
-import type { PrOverview } from '../types/prs'
 import type { SyncStatus } from '../types/system'
 
 export interface WorkbenchAlert {
   key: string
   title: string
   detail?: string
-  page: 'bookmarks' | 'reports' | 'prs' | 'reviews'
+  page: 'bookmarks' | 'reports' | 'reviews'
   query?: Record<string, string>
   tone: 'info' | 'success' | 'warning'
   unread: boolean
@@ -21,15 +20,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const sync = shallowRef<SyncStatus>()
   const syncUnavailable = ref(false)
   const realtime = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
-  const prCount = ref(0)
   const dueCount = ref(0)
   const alerts = shallowRef<WorkbenchAlert[]>([])
   const unread = computed(() => alerts.value.filter((alert) => alert.unread).length)
   const listeners = new Set<EventListener>()
-  const unreadPrIds = new Set<string>()
   const seenAlerts = new Set<string>()
   let latestSyncUpdate = 0
-  let prUpdate = 0
   let lifetime: AbortController | undefined
   let refreshRequest: AbortController | undefined
   let connection: AbortController | undefined
@@ -39,20 +35,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   function subscribe(listener: EventListener) {
     listeners.add(listener)
     return () => { listeners.delete(listener) }
-  }
-
-  function setPrOverview(overview: Pick<PrOverview, 'counts' | 'feedback'>) {
-    prUpdate += 1
-    prCount.value = overview.counts.has_feedback
-    unreadPrIds.clear()
-    for (const item of overview.feedback) unreadPrIds.add(item.id)
-  }
-
-  function acknowledgePr(id: string) {
-    if (unreadPrIds.delete(id)) {
-      prUpdate += 1
-      prCount.value = Math.max(0, prCount.value - 1)
-    }
   }
 
   function setDueCount(count: number) {
@@ -92,16 +74,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
   }
 
-  async function initialPrCount(signal: AbortSignal) {
-    const revision = prUpdate
-    try {
-      const result = await request('prOverview', undefined, { signal })
-      if (!signal.aborted && revision === prUpdate) setPrOverview(result)
-    } catch {
-      // The PR page refreshes its authoritative count when opened.
-    }
-  }
-
   function receive(event: RealtimeEvent) {
     switch (event.type) {
       case 'sync.status':
@@ -113,17 +85,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         }
         syncUnavailable.value = false
         if (event.data.active_jobs === 0) void refreshSync()
-        break
-      case 'pr.feedback':
-        if (!unreadPrIds.has(event.data.pr_id)) {
-          unreadPrIds.add(event.data.pr_id)
-          prCount.value += 1
-          prUpdate += 1
-        }
-        addAlert({
-          key: event.type + event.data.pr_id + event.ts, title: 'PR 有新反馈', detail: event.data.title,
-          page: 'prs', query: { focus: event.data.pr_id, q: event.data.title }, tone: 'warning',
-        })
         break
       case 'review.due':
         setDueCount(event.data.due_count)
@@ -184,7 +145,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     lifetime = new AbortController()
     const { signal } = lifetime
     void refreshSync()
-    void initialPrCount(signal)
 
     const ready = openRealtime()
     const deadline = new Promise<void>((resolve) => {
@@ -214,7 +174,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   onScopeDispose(stop)
 
   return {
-    sync, syncUnavailable, realtime, prCount, dueCount, alerts, unread,
-    start, stop, subscribe, refreshSync, openRealtime, setPrOverview, acknowledgePr, setDueCount, markAlertsRead,
+    sync, syncUnavailable, realtime, dueCount, alerts, unread,
+    start, stop, subscribe, refreshSync, openRealtime, setDueCount, markAlertsRead,
   }
 })

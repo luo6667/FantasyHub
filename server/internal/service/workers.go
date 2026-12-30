@@ -38,8 +38,6 @@ type Workers struct {
 	Pages     PageFetcher
 	Documents DocumentLoader
 	Reports   ReportSource
-	PRs       PRMonitor
-	PROwner   string
 	Mailer    ReportMailer
 	Events    Broadcaster
 	Now       func() time.Time
@@ -51,7 +49,6 @@ func (w Workers) Registrations() []mq.Registration {
 		{Event: mq.ReviewImport, Handler: workerHandler{w.importReviewDocument, w.failReviewDocument}},
 		{Event: mq.ReportWeekly, Handler: workerHandler{w.generateReport, w.failReport}},
 		{Event: mq.ReportNotify, Handler: workerHandler{w.notifyReport, nil}},
-		{Event: mq.PRSync, Handler: workerHandler{w.syncPRs, nil}},
 	}
 }
 

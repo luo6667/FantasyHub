@@ -16,14 +16,11 @@ const (
 )
 
 type SyncStatusInput struct {
-	Now                 time.Time
-	DocumentTotal       int
-	DocumentsReady      int
-	BookmarkTotal       int
-	BookmarksReady      int
-	PRMonitoringEnabled bool
-	LastPRSuccessAt     time.Time
-	PRSyncStaleAfter    time.Duration
+	Now            time.Time
+	DocumentTotal  int
+	DocumentsReady int
+	BookmarkTotal  int
+	BookmarksReady int
 	// LastSyncedAt is the most recent successful document or bookmark sync.
 	LastSyncedAt time.Time
 	ActiveJobs   int
@@ -51,18 +48,6 @@ func CalculateSyncStatus(input SyncStatusInput) SyncStatus {
 	ready := float64(documentsReady) + float64(bookmarksReady)
 	complete := documentsReady == documentTotal && bookmarksReady == bookmarkTotal
 	lastSyncedAt := input.LastSyncedAt
-	if input.PRMonitoringEnabled {
-		total++
-		if prSyncIsStale(input.Now, input.LastPRSuccessAt, input.PRSyncStaleAfter) {
-			complete = false
-		} else {
-			ready++
-		}
-		if input.LastPRSuccessAt.After(lastSyncedAt) {
-			lastSyncedAt = input.LastPRSuccessAt
-		}
-	}
-
 	result := SyncStatus{
 		Percent:         100,
 		LastSyncedHuman: formatLastSynced(input.Now, lastSyncedAt),

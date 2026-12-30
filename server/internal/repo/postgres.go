@@ -71,9 +71,8 @@ func postgresRepositories(db *gorm.DB, inTransaction bool) *Repositories {
 				Where("id = ?", id).Delete(&document)
 			return document, changedRow(result)
 		},
-		Chunks:       postgresChunks{postgresRows[model.ReviewChunk]{db, inTransaction}},
-		Reports:      postgresRows[model.WeeklyReport]{db, inTransaction},
-		PullRequests: postgresRows[model.GitHubPR]{db, inTransaction},
+		Chunks:  postgresChunks{postgresRows[model.ReviewChunk]{db, inTransaction}},
+		Reports: postgresRows[model.WeeklyReport]{db, inTransaction},
 		ReviewSummaryPage: func(ctx context.Context, text string, desc bool, page, size int) (ReviewSummaryPage, error) {
 			return queryReviewSummary(db, ctx, text, desc, page, size)
 		},

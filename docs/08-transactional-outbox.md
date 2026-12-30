@@ -67,7 +67,6 @@ sequenceDiagram
 | `kb.review_answer` · [knowledge_chat.go](../server/internal/service/knowledge_chat.go) | SaveTurn 保存问答、会话范围、待评审状态、任务及发件箱 | `kb_review:<message_id>`。继续使用回答 ID 作为 job_id。只允许 pending 转为 ready 或 failed，禁止覆盖人工评审 |
 | `report.weekly` · [reports.go](../server/internal/service/reports.go)、[system.go](../server/internal/service/system.go) | 手动生成和启动补偿走同一登记入口。保留 Worker 的 beginReport 创建或更新期次逻辑 | `report:<ISO周>`。活动任务合并，补偿跳过已完成期次，显式重新生成允许创建新任务 |
 | `report.notify` · [workers_reports.go](../server/internal/service/workers_reports.go) | 周报 ready、生成任务成功和邮件任务登记同时提交。关闭 SMTP 时明确跳过并记录原因 | `report_notify:<ISO周>`。同一期只自动通知一次，发送前复核 notified_at，结果未知转人工核对 |
-| `pr.sync` · [prs.go](../server/internal/service/prs.go)、[workers_pr.go](../server/internal/service/workers_pr.go) | 手动同步与启动补偿统一登记。保留逐 PR 短事务，全部处理成功才提交同步任务成功 | 单账号沿用 `pr:sync`。按仓库与 PR 编号更新，只接受更晚的反馈，不复活已读红点 |
 
 **两条子任务链是验收重点。** 文档 ready 后，即使进程立即退出，也必须能找到对应的抽卡任务。周报 ready 后同理，已通知或关闭邮件的情况除外。子任务终态失败只重试子任务，无需重新向量化或生成周报。
 
@@ -192,7 +191,7 @@ WHERE id = $1 AND status = 'publishing'
 | 业务瞬时故障 | Worker + Outbox + RabbitMQ | 同事务将任务转回 queued、递增 current_attempt、登记下一轮信封。提交后 ACK 原消息。Dispatcher 按原 retryRoute 发至 fh.retry |
 | 业务永久失败或耗尽次数 | Worker | 同事务提交失败状态和原因，提交后 Nack 且 requeue=false，沿用 DLQ。失败状态写入失败时重新入队 |
 
-继续使用 [现有重试阶梯](03-rabbitmq-topology.md)。第 0 轮走 `fh.tasks`，后续轮次走 `fh.retry`。普通重试由队列 TTL 计时，GitHub 长限流走 `pr.sync.cooldown` 并保存消息过期毫秒数。业务延迟只计算一次，Outbox 的 next_retry_at 仅控制投递失败后的退避。首次发布接口目前拒绝非零轮次，需在 mq 包内提供经过校验的重试发布入口。
+继续使用 [现有重试阶梯](03-rabbitmq-topology.md)。第 0 轮走 `fh.tasks`，后续轮次走 `fh.retry`。普通重试由队列 TTL 计时。业务延迟只计算一次，Outbox 的 next_retry_at 仅控制投递失败后的退避。首次发布接口目前拒绝非零轮次，需在 mq 包内提供经过校验的重试发布入口。
 
 Publisher Confirm 只证明对应发布得到 Broker 确认。对长时间 published 但任务仍 queued 的记录，在超过该轮 TTL、限流等待和合理积压余量后告警。核查主队列、重试队列与 DLQ 后，按原轮次受控重放。不可仅因排队时间较长就批量重发。
 
@@ -212,7 +211,6 @@ Publisher Confirm 只证明对应发布得到 Broker 确认。对长时间 publi
 | SSE 问答 | SaveTurn 提交后才能发送 done。尽量在 done 后唤醒，后台扫描可能先触发评审。前端按 message_id 合并提前到达的评审，断线后可读取历史 |
 | AI、Embedding | 已提交结果可复用。外部调用已完成而本地未提交时可能重复计费，记录 job_id 与调用次数 |
 | SMTP | 发送前持久化发送尝试并使用稳定 Message-ID。明确被拒才自动重试。服务器可能已接收但本地未记账时记录结果未知，暂停自动重发并人工核对。Message-ID 本身不保证去重 |
-| PR 增量同步 | 每次提交一条 PR 前校验执行权及反馈时间，保留用户已读状态。中途崩溃可重跑，整批成功时间仅在全部完成后更新 |
 
 ## 7. 接口行为与实施顺序
 

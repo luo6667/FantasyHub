@@ -39,15 +39,14 @@ func newDashboardFixture(t *testing.T) dashboardFixture {
 	bookmarks := service.NewBookmarkService(repositories, jobs, clock)
 	system := service.NewSystemService(repositories, jobs, repo.NewMemoryReservations(clock), hub, service.SystemOptions{Now: clock})
 	reports := service.NewReportService(repositories, jobs, bookmarks, clock)
-	prs := service.NewPRService(repositories, jobs, clock)
 	reviews := service.NewReviewService(repositories, clock)
-	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub, handler.WithDashboard(reports, prs, reviews))
+	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub, handler.WithDashboard(reports, reviews))
 	return dashboardFixture{router, repositories, broker, now}
 }
 
 func TestDashboardEmptyListsUseContractArrays(t *testing.T) {
 	f := newDashboardFixture(t)
-	for _, path := range []string{"/api/reports", "/api/prs", "/api/reviews/sources", "/api/reviews/queue"} {
+	for _, path := range []string{"/api/reports", "/api/reviews/sources", "/api/reviews/queue"} {
 		rec := callWorkspace(f.router, http.MethodGet, path, "")
 		if rec.Code != 200 {
 			t.Fatalf("%s returned %d: %s", path, rec.Code, rec.Body.String())
@@ -100,44 +99,6 @@ func TestWeeklyReportRoutesAndLiveRecommendationState(t *testing.T) {
 	if len(tasks) != 2 || tasks[0].EventType != mq.BookmarkEnrich || tasks[1].EventType != mq.ReportWeekly ||
 		string(tasks[1].Payload) != `{"issue_key":"2026-W52"}` {
 		t.Fatalf("report tasks = %+v", tasks)
-	}
-}
-
-func TestPRRoutesFilterOverviewAndAcknowledge(t *testing.T) {
-	f := newDashboardFixture(t)
-	id := uuid.New()
-	saveRow(t, f.repos.PullRequests, model.GitHubPR{
-		ID: id, RepoFullName: "example/server", PRNumber: 14, Title: "Improve search", State: model.PRStateOpen,
-		ReviewState: model.PRReviewStatePending, CIStatus: model.CIStatusFailed, HasNewFeedback: true, GitHubUpdatedAt: f.now,
-	})
-	saveRow(t, f.repos.PullRequests, model.GitHubPR{
-		RepoFullName: "example/client", PRNumber: 21, Title: "Edit menu", State: model.PRStateMerged,
-		CIStatus: model.CIStatusPassed, GitHubUpdatedAt: f.now.Add(-time.Hour),
-	})
-	rec := callWorkspace(f.router, http.MethodGet, "/api/prs?filter=ci_failed&q=search&sort=updated_at", "")
-	prs := parseWorkspaceResponse[[]service.PullRequest](t, rec, 200, 0)
-	if len(prs) != 1 || prs[0].ID != id || prs[0].Labels == nil {
-		t.Fatalf("filtered prs = %+v", prs)
-	}
-	rec = callWorkspace(f.router, http.MethodGet, "/api/prs/overview", "")
-	overview := parseWorkspaceResponse[service.PROverview](t, rec, 200, 0)
-	if overview.Total != 2 || overview.PendingCount != 1 || overview.MergedCount != 1 || overview.CIPassRate != 50 ||
-		len(overview.Feedback) != 1 || overview.Counts[model.PRFilterPendingReview] != 1 ||
-		len(overview.ActivityTrend) != 7 || overview.ActivityTrend[6].Date != "2026-12-26" {
-		t.Fatalf("PR overview = %+v", overview)
-	}
-	rec = callWorkspace(f.router, http.MethodPost, "/api/prs/"+id.String()+"/ack", "")
-	if parseWorkspaceResponse[service.PullRequest](t, rec, 200, 0).HasNewFeedback {
-		t.Fatal("acknowledged PR still shows new feedback")
-	}
-	rec = callWorkspace(f.router, http.MethodGet, "/api/prs?filter=has_feedback", "")
-	assertJSON(t, rec, `{"code":0,"data":[],"msg":"ok"}`)
-	rec = callWorkspace(f.router, http.MethodGet, "/api/prs?filter=invalid", "")
-	parseWorkspaceResponse[any](t, rec, 400, response.CodeInvalidParameter)
-	rec = callWorkspace(f.router, http.MethodPost, "/api/prs/sync", "")
-	assertJSON(t, rec, `{"code":0,"data":{"status":"queued"},"msg":"ok"}`)
-	if tasks := f.broker.tasks(); len(tasks) != 1 || tasks[0].EventType != mq.PRSync {
-		t.Fatalf("PR tasks = %+v", tasks)
 	}
 }
 

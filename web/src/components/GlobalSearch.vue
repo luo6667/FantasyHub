@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, BookOpen, Bookmark, GitPullRequest, Search } from '@lucide/vue'
+import { ArrowRight, BookOpen, Bookmark, Search } from '@lucide/vue'
 import { ElDialog, ElInput } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
@@ -36,10 +36,6 @@ const groups = computed(() => {
     {
       title: '复习资料', icon: BookOpen, page: 'reviews',
       rows: value.documents.map((item) => ({ ...item, detail: { markdown: 'Markdown', pdf: 'PDF' }[item.source_type] })),
-    },
-    {
-      title: 'PR 监控', icon: GitPullRequest, page: 'prs',
-      rows: value.prs.map((item) => ({ ...item, detail: item.repo_full_name })),
     },
   ].filter((group) => group.rows.length)
 })
@@ -143,7 +139,7 @@ defineExpose({ focus })
         ref="input"
         v-model="query"
         clearable
-        placeholder="搜索收藏、文档或 PR…"
+        placeholder="搜索收藏或复习资料…"
         aria-label="输入全局搜索关键词"
         @keydown="keydown"
       >
@@ -153,7 +149,7 @@ defineExpose({ focus })
       <p v-else-if="error" class="workbench-search-state workbench-error" role="alert">
         {{ error }} <button type="button" class="workbench-text-button" @click="search">重试</button>
       </p>
-      <p v-else-if="term && !matches.length" class="workbench-search-state" role="status">没有找到匹配的收藏、文档或 PR。</p>
+      <p v-else-if="term && !matches.length" class="workbench-search-state" role="status">没有找到匹配的收藏或复习资料。</p>
       <div v-if="groups.length || commands.length" class="workbench-results">
         <section v-for="group in groups" :key="group.page" :aria-label="group.title + '搜索结果'">
           <h3><component :is="group.icon" :size="15" aria-hidden="true" />{{ group.title }} <small>{{ group.rows.length }}</small></h3>

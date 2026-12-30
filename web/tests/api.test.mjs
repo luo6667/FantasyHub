@@ -46,13 +46,13 @@ test('mock REST writes and asynchronous events share state across pages', async 
   const status = await request('syncStatus')
   assert.deepEqual(Object.keys(status).sort(), ['active_jobs', 'last_synced_at', 'last_synced_human', 'percent', 'state'])
   const catchUp = await request('catchUp')
-  assert.deepEqual(catchUp.triggered, ['pr.sync'])
+  assert.deepEqual(catchUp.triggered, [])
   assert.equal(catchUp.due_review_count, 0)
   assert.deepEqual((await request('catchUp')).triggered, [])
   const globalResults = await request('search', { q: 'RAG' })
   assert.ok(globalResults.bookmarks.some((item) => item.title.includes('markitdown')))
   assert.deepEqual(globalResults.documents, [])
-  assert.equal((await request('search', { q: '#5123' })).prs[0].repo_full_name, 'ollama/ollama')
+  assert.deepEqual(Object.keys(globalResults).sort(), ['bookmarks', 'documents'])
 
   const report = await request('latestReport')
   const pastIssue = (await request('listReports')).find((issue) => issue.issue_key !== report.issue_key)
@@ -87,24 +87,6 @@ test('mock REST writes and asynchronous events share state across pages', async 
   assert.deepEqual(await request('listBookmarks', { purpose: 'tool', q: 'Eino 集成笔记' }), [])
   assert.equal((await request('latestReport')).recommendations[0].is_bookmarked, false)
 
-  const prEvent = await waitFor(events, (event) => event.type === 'pr.feedback')
-  const beforeAck = await request('prOverview')
-  assert.ok(beforeAck.feedback.some((item) => item.id === prEvent.data.pr_id))
-  await request('ackPr', prEvent.data.pr_id)
-  assert.ok(!(await request('listPrs', { filter: 'has_feedback' })).some((item) => item.id === prEvent.data.pr_id))
-  const afterAck = await request('prOverview')
-  assert.equal(afterAck.counts.has_feedback, beforeAck.counts.has_feedback - 1)
-  assert.ok(!afterAck.feedback.some((item) => item.id === prEvent.data.pr_id))
-  assert.equal(afterAck.activity_trend.reduce((sum, day) => sum + day.opened, 0), afterAck.total)
-  assert.equal(afterAck.activity_trend.reduce((sum, day) => sum + day.merged, 0), afterAck.merged_count)
-
-  const beforeResync = events.length
-  await request('syncPrs')
-  await waitFor(events, (event) => events.indexOf(event) >= beforeResync &&
-    event.type === 'sync.status' && event.data.active_jobs === 0)
-  assert.ok(!events.slice(beforeResync).some((event) => event.type === 'pr.feedback'))
-  assert.equal((await request('prOverview')).counts.has_feedback, afterAck.counts.has_feedback)
-
   assert.deepEqual(await request('reviewSources'), [])
   assert.deepEqual(await request('reviewQueue'), [])
 
@@ -127,7 +109,7 @@ test('disabling mocks uses HTTP, multipart upload and WebSocket wire paths', asy
     calls.push({ method: req.method, url: req.url, headers: req.headers, body })
     res.setHeader('Content-Type', 'application/json')
     if (req.url.startsWith('/api/system/search?')) {
-      res.end(JSON.stringify({ code: 0, data: { bookmarks: [], documents: [], prs: [] }, msg: 'ok' }))
+      res.end(JSON.stringify({ code: 0, data: { bookmarks: [], documents: [] }, msg: 'ok' }))
     } else if (req.url === '/api/reviews/sources/upload') {
       res.end(JSON.stringify({ code: 0, data: { title: 'notes.md' }, msg: 'ok' }))
     } else {
@@ -164,7 +146,7 @@ test('disabling mocks uses HTTP, multipart upload and WebSocket wire paths', asy
   const { api: { request, connectRealtime } } = await loadApi(t, false, origin + '/api')
 
   const query = 'RAG 测试'
-  assert.deepEqual(await request('search', { q: query }), { bookmarks: [], documents: [], prs: [] })
+  assert.deepEqual(await request('search', { q: query }), { bookmarks: [], documents: [] })
   assert.equal(new URL(calls[0].url, origin).searchParams.get('q'), query)
   await assert.rejects(request('reviewExcerpt', 'missing'), { code: 40401, status: 404, message: '不存在' })
   await request('uploadReviewSource', { file: new File(['contents'], 'notes.md'), categories: ['frontend'] })

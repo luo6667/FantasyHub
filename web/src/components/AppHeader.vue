@@ -71,7 +71,6 @@ onUnmounted(() => {
       <RouterLink v-for="page in pages" :key="page.name" :to="page.path" class="nav-link" :title="page.label" :aria-label="page.label">
         <component :is="page.icon" :size="21" aria-hidden="true" />
         <span class="nav-label">{{ page.label }}</span>
-        <span v-if="page.name === 'prs' && workbench.prCount" class="nav-badge" role="img" :aria-label="workbench.prCount + ' 条待处理 PR 反馈'">{{ Math.min(workbench.prCount, 99) }}</span>
         <span v-if="page.name === 'reviews' && workbench.dueCount" class="nav-dot" role="img" :aria-label="workbench.dueCount + ' 张待复习卡片'"></span>
       </RouterLink>
     </nav>
@@ -86,7 +85,7 @@ onUnmounted(() => {
         <div id="sync-status-details" class="sync-popover" role="tooltip">
           <strong>{{ syncText }}</strong>
           <span v-if="workbench.sync?.last_synced_human">上次同步 · {{ workbench.sync.last_synced_human }}</span>
-          <span>{{ workbench.prCount }} 条待处理 PR · {{ workbench.dueCount }} 张待复习</span>
+          <span>{{ workbench.dueCount }} 张待复习</span>
           <span>点击同步状态可刷新</span>
         </div>
       </div>
@@ -164,7 +163,7 @@ onUnmounted(() => {
 .nav-link:hover, .router-link-active { color: var(--color-ink); background: var(--color-paper); }
 .nav-link.router-link-active { font-weight: 650; }
 .nav-link.router-link-active svg { color: var(--color-accent); }
-.nav-badge, .nav-dot, .bell-badge {
+.nav-dot, .bell-badge {
   position: absolute;
   top: 0;
   right: 0;

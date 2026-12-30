@@ -55,7 +55,7 @@ func TestPublishConfirmedUsesMandatoryRoutingAndBrokerConfirmation(t *testing.T)
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			channel := &fakeConfirmChannel{send: test.send}
-			err := publishConfirmed(context.Background(), channel, "fh.tasks", "pr.sync", amqp.Publishing{})
+			err := publishConfirmed(context.Background(), channel, "fh.tasks", "report.weekly", amqp.Publishing{})
 			if test.error == "" {
 				if err != nil {
 					t.Fatal(err)

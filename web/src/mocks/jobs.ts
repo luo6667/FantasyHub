@@ -6,20 +6,11 @@ import { timestamp } from './utils'
 
 const jobs = new Set<string>()
 let lastSyncedAt = timestamp(-7_200_000)
-let prSyncedAt = lastSyncedAt
-
-export function markPrSynced() {
-  prSyncedAt = timestamp()
-}
-
-export function needsPrSync() {
-  return Date.now() - Date.parse(prSyncedAt) >= 15 * 60_000
-}
-
 export function syncStatus(): SyncStatus {
   const ready = bookmarks.filter(({ enrich_status }) => enrich_status === 'ready').length +
-    documents.filter(({ status }) => status === 'ready').length + Number(!needsPrSync())
-  const percent = Math.round(100 * ready / (bookmarks.length + documents.length + 1))
+    documents.filter(({ status }) => status === 'ready').length
+  const total = bookmarks.length + documents.length
+  const percent = total ? Math.round(100 * ready / total) : 100
   const minutes = Math.floor((Date.now() - Date.parse(lastSyncedAt)) / 60_000)
   return {
     percent,

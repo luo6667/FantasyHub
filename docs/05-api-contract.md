@@ -22,7 +22,6 @@
 | `source_type` | `markdown` / `pdf` | Markdown / PDF |
 | `review_rating` | `forgot` / `vague` / `remembered` | 忘记(1天) / 模糊记得(3天) / 记得(7天) |
 | `mastery_state` | `new` / `learning` / `fading` / `mastered` | 新卡片 / 学习中 / 即将遗忘 / 已掌握 |
-| `pr_filter` | `all` / `pending_review` / `has_feedback` / `ci_failed` / `merged` | 全部 / 待评审 / 有反馈 / CI 失败 / 已合并 |
 
 ---
 
@@ -31,8 +30,8 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/api/system/sync-status` | 顶部右侧同步胶囊数据：`{percent, state, last_synced_at, last_synced_human, active_jobs}` |
-| `POST` | `/api/system/catch-up` | 打开工作台触发启动补偿检测（PR 超 15 分钟 / 本周周报未生成 / 今日复习提醒），返回 `{triggered: ["pr.sync", "report.weekly"], due_review_count: 18}` |
-| `GET` | `/api/system/search?q=` | 顶部全局搜索（跨收藏、复习资料、PR 轻量聚合结果） |
+| `POST` | `/api/system/catch-up` | 打开工作台触发启动补偿检测（本周周报未生成 / 今日复习提醒），返回 `{triggered: ["report.weekly"], due_review_count: 18}` |
+| `GET` | `/api/system/search?q=` | 顶部全局搜索（聚合收藏和复习资料） |
 
 ---
 
@@ -64,17 +63,6 @@
 | `GET` | `/api/reports/:issue_key` | 按期号查看周报（如 `2026-W52`） |
 | `POST` | `/api/reports/generate` | 手动触发生成本周周报（投递 MQ `report.weekly`） |
 | `POST` | `/api/reports/recommendations/bookmark` | 将推荐加入指定分类（Body：`{title, url, purpose, tags?}`） |
-
----
-
-## 7. 页面四：PR 监控（PR Monitor）
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/prs` | PR 列表。Query：`filter`（`pr_filter`）、`q`、`sort=updated_at` |
-| `GET` | `/api/prs/overview` | 概览卡片（全部 / 待处理 / 已合并 / CI 通过率）、CI 分布、需要你的反馈列表、本周 PR 活动趋势 |
-| `POST` | `/api/prs/sync` | 手动同步 GitHub PR（投递 MQ `pr.sync`） |
-| `POST` | `/api/prs/:id/ack` | 标记某条反馈已阅（清除 `has_new_feedback` 红点） |
 
 ---
 
@@ -122,5 +110,4 @@
 | `bookmark.ready` | 收藏富化完成或失败 | `{bookmark_id: "...", status: "ready"}` |
 | `report.failed` | 周报生成最终失败，刷新期数和详情 | `{"issue_key":"2026-W52"}` |
 | `report.ready` | 本周周报生成完毕 | `{issue_key: "2026-W52", status: "ready"}` |
-| `pr.feedback` | 检测到新的他人评论/Review/CI 失败 | `{pr_id: "...", repo: "...", title: "...", reason: "changes_requested"}` |
 | `review.due` | 打开工作台补偿检测到今日待复习 | `{due_count: 18}` |

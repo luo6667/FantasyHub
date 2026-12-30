@@ -65,7 +65,7 @@ CREATE TABLE weekly_reports (
     period_start    DATE NOT NULL,
     period_end      DATE NOT NULL,
     ai_summary      TEXT NOT NULL DEFAULT '',
-    metrics         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- github_count, new_stars, news_count, pr_alerts, 环比
+    metrics         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- github_count, new_stars, news_count, 环比
     trending_repos  JSONB NOT NULL DEFAULT '[]'::jsonb,  -- [{name, lang, stars, delta_stars, forks, desc, ai_comment, sparkline:[]}]
     ai_news         JSONB NOT NULL DEFAULT '[]'::jsonb,  -- AI 资讯本周精选
     ai_opinions     JSONB NOT NULL DEFAULT '[]'::jsonb,  -- AI 观点精选 + 总结
@@ -80,40 +80,7 @@ CREATE TABLE weekly_reports (
 );
 
 -- ============================================================
--- 4. PR 监控模块（GitHub: luo6667）
--- ============================================================
-CREATE TABLE github_prs (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    repo_full_name  TEXT NOT NULL,                       -- 如 "owner/repo"
-    pr_number       INT NOT NULL,
-    title           TEXT NOT NULL,
-    url             TEXT NOT NULL,
-    state           VARCHAR(16) NOT NULL                 -- open | closed | merged
-                    CHECK (state IN ('open','closed','merged')),
-    author          VARCHAR(64) NOT NULL,
-    base_branch     VARCHAR(128) NOT NULL DEFAULT '',
-    head_branch     VARCHAR(128) NOT NULL DEFAULT '',
-    ci_status       VARCHAR(20) NOT NULL DEFAULT 'unknown'
-                    CHECK (ci_status IN ('passed','failed','pending','unknown')),
-    ci_passed_count INT NOT NULL DEFAULT 0,
-    ci_total_count  INT NOT NULL DEFAULT 0,
-    has_new_feedback BOOLEAN NOT NULL DEFAULT false,     -- 仅他人评论/Review/请求修改时置 true
-    review_state    VARCHAR(24) NOT NULL DEFAULT 'pending', -- pending | approved | changes_requested | commented
-    comment_count   INT NOT NULL DEFAULT 0,
-    labels          JSONB NOT NULL DEFAULT '[]'::jsonb,
-    last_feedback_by VARCHAR(64) NOT NULL DEFAULT '',
-    last_feedback_summary TEXT NOT NULL DEFAULT '',
-    last_feedback_at TIMESTAMPTZ,
-    github_updated_at TIMESTAMPTZ NOT NULL,
-    synced_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (repo_full_name, pr_number)
-);
-
-CREATE INDEX idx_github_prs_state ON github_prs (state, github_updated_at DESC);
-CREATE INDEX idx_github_prs_feedback ON github_prs (has_new_feedback, github_updated_at DESC);
-
--- ============================================================
--- 5. 复习卡片模块（Spaced Repetition）
+-- 4. 复习卡片模块（Spaced Repetition）
 -- ============================================================
 CREATE TABLE review_documents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -176,11 +143,11 @@ CREATE TABLE review_logs (
 CREATE INDEX idx_review_logs_time ON review_logs (reviewed_at DESC);
 
 -- ============================================================
--- 6. 异步任务与启动补偿记录（Job Runs）
+-- 5. 异步任务与启动补偿记录（Job Runs）
 -- ============================================================
 CREATE TABLE job_runs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    job_type        VARCHAR(32) NOT NULL,                 -- pr.sync | report.weekly | review.import | bookmark.enrich | ...
+    job_type        VARCHAR(32) NOT NULL,                 -- report.weekly | review.import | bookmark.enrich | ...
     dedupe_key      VARCHAR(128) NOT NULL DEFAULT '',     -- 防重 key，如 "report:2026-W52"
     status          VARCHAR(20) NOT NULL
                     CHECK (status IN ('queued','running','succeeded','failed')),

@@ -25,9 +25,7 @@ type Broadcaster interface {
 }
 
 type SystemOptions struct {
-	Now                 func() time.Time
-	PRMonitoringEnabled bool
-	PRSyncStaleAfter    time.Duration
+	Now func() time.Time
 }
 
 type SystemService struct {
@@ -62,7 +60,6 @@ func (s *SystemService) SyncStatus(ctx context.Context) (SyncStatus, error) {
 	}
 	input := SyncStatusInput{
 		Now: s.opts.Now(), DocumentTotal: len(documents), BookmarkTotal: len(bookmarks),
-		PRMonitoringEnabled: s.opts.PRMonitoringEnabled, PRSyncStaleAfter: s.opts.PRSyncStaleAfter,
 	}
 	for _, doc := range documents {
 		switch doc.Status {
@@ -82,22 +79,11 @@ func (s *SystemService) SyncStatus(ctx context.Context) (SyncStatus, error) {
 			input.HasError = true
 		}
 	}
-	var newestPR model.JobRun
 	for _, job := range jobs {
 		if activeJob(job.Status) {
 			input.ActiveJobs++
 		}
-		if job.JobType != string(mq.PRSync) || job.ErrorMsg == duplicateJobText {
-			continue
-		}
-		if job.Status == model.JobStatusSucceeded {
-			input.LastPRSuccessAt = latestTime(input.LastPRSuccessAt, completionTime(job))
-		}
-		if newestPR.ID == uuid.Nil || job.CreatedAt.After(newestPR.CreatedAt) {
-			newestPR = job
-		}
 	}
-	input.HasError = input.HasError || s.opts.PRMonitoringEnabled && newestPR.Status == model.JobStatusFailed
 	return CalculateSyncStatus(input), nil
 }
 
@@ -154,36 +140,21 @@ func (s *SystemService) catchUpJobs(ctx context.Context, now time.Time, result *
 	if err != nil {
 		return err
 	}
-	input := CatchUpInput{Now: now, PRSyncStaleAfter: s.opts.PRSyncStaleAfter}
+	input := CatchUpInput{Now: now}
 	for _, report := range reports {
 		if report.Status == model.ReportStatusReady {
 			input.WeeklyReportIssueKeys = append(input.WeeklyReportIssueKeys, report.IssueKey)
 		}
 	}
 	for _, job := range jobs {
-		switch mq.EventType(job.JobType) {
-		case mq.PRSync:
-			input.PRSyncActive = input.PRSyncActive || activeJob(job.Status)
-			if job.Status == model.JobStatusSucceeded && job.ErrorMsg != duplicateJobText {
-				input.LastPRSuccessAt = latestTime(input.LastPRSuccessAt, completionTime(job))
-			}
-		case mq.ReportWeekly:
-			if activeJob(job.Status) {
-				if key := reportJobIssue(job); key != "" {
-					input.ActiveWeeklyReportIssueKeys = append(input.ActiveWeeklyReportIssueKeys, key)
-				}
+		if job.JobType == string(mq.ReportWeekly) && activeJob(job.Status) {
+			if key := reportJobIssue(job); key != "" {
+				input.ActiveWeeklyReportIssueKeys = append(input.ActiveWeeklyReportIssueKeys, key)
 			}
 		}
 	}
 	plan := PlanCatchUp(input)
-	var prErr, reportErr error
-	if plan.SyncPR && s.opts.PRMonitoringEnabled {
-		var published bool
-		published, prErr = s.jobs.Enqueue(ctx, mq.PRSync, "pr:sync", struct{}{})
-		if published {
-			result.Triggered = append(result.Triggered, mq.PRSync)
-		}
-	}
+	var reportErr error
 	if plan.GenerateReport {
 		payload := weeklyTask{IssueKey: plan.IssueKey}
 		var published bool
@@ -192,7 +163,7 @@ func (s *SystemService) catchUpJobs(ctx context.Context, now time.Time, result *
 			result.Triggered = append(result.Triggered, mq.ReportWeekly)
 		}
 	}
-	return errors.Join(prErr, reportErr)
+	return reportErr
 }
 
 type weeklyTask struct {
@@ -229,16 +200,6 @@ func releaseAfterRequest(ctx context.Context, release repo.ReleaseReservation) e
 	return release(cleanupCtx)
 }
 
-func completionTime(job model.JobRun) time.Time {
-	if job.FinishedAt != nil {
-		return *job.FinishedAt
-	}
-	if job.StartedAt != nil {
-		return *job.StartedAt
-	}
-	return job.CreatedAt
-}
-
 func latestTime(a, b time.Time) time.Time {
 	if b.After(a) {
 		return b
@@ -258,21 +219,13 @@ type SearchDocument struct {
 	SourceType model.SourceType `json:"source_type"`
 }
 
-type SearchPR struct {
-	ID           uuid.UUID `json:"id"`
-	Title        string    `json:"title"`
-	URL          string    `json:"url"`
-	RepoFullName string    `json:"repo_full_name"`
-}
-
 type GlobalSearch struct {
 	Bookmarks []SearchBookmark `json:"bookmarks"`
 	Documents []SearchDocument `json:"documents"`
-	PRs       []SearchPR       `json:"prs"`
 }
 
 func (s *SystemService) Search(ctx context.Context, query string) (GlobalSearch, error) {
-	out := GlobalSearch{Bookmarks: []SearchBookmark{}, Documents: []SearchDocument{}, PRs: []SearchPR{}}
+	out := GlobalSearch{Bookmarks: []SearchBookmark{}, Documents: []SearchDocument{}}
 	if query = strings.TrimSpace(query); query == "" {
 		return out, nil
 	}
@@ -281,10 +234,6 @@ func (s *SystemService) Search(ctx context.Context, query string) (GlobalSearch,
 		return GlobalSearch{}, err
 	}
 	documents, err := s.repos.Documents.List(ctx)
-	if err != nil {
-		return GlobalSearch{}, err
-	}
-	prs, err := s.repos.PullRequests.List(ctx)
 	if err != nil {
 		return GlobalSearch{}, err
 	}
@@ -302,15 +251,6 @@ func (s *SystemService) Search(ctx context.Context, query string) (GlobalSearch,
 		if matchesQuery(query, row.Title) {
 			out.Documents = append(out.Documents, SearchDocument{row.ID, row.Title, row.SourceType})
 			if len(out.Documents) == searchLimit {
-				break
-			}
-		}
-	}
-	slices.SortStableFunc(prs, func(a, b model.GitHubPR) int { return b.GitHubUpdatedAt.Compare(a.GitHubUpdatedAt) })
-	for _, row := range prs {
-		if matchesQuery(query, row.Title, row.RepoFullName) {
-			out.PRs = append(out.PRs, SearchPR{row.ID, row.Title, row.URL, row.RepoFullName})
-			if len(out.PRs) == searchLimit {
 				break
 			}
 		}

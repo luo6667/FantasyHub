@@ -14,7 +14,6 @@ export const routes: Routes = {
   trendingPage: ({ issue, ...params }) => ({ method: 'GET', url: byId('/reports', issue, '/trending'), params }),
   recommendationPage: ({ issue, ...params }) => ({ method: 'GET', url: byId('/reports', issue, '/recommendations'), params }),
   reportPage: (params) => ({ method: 'GET', url: '/reports', params }),
-  prPage: (params) => ({ method: 'GET', url: '/prs', params }),
   reviewCardPage: (params) => ({ method: 'GET', url: '/reviews/queue', params }),
   reviewPointPage: ({ id, ...params }) => ({ method: 'GET', url: byId('/reviews/sources', id, '/points'), params }),
   reviewSourcePage: (params) => ({ method: 'GET', url: '/reviews/sources', params }),
@@ -40,11 +39,6 @@ export const routes: Routes = {
   getReport: (id) => ({ method: 'GET', url: byId('/reports', id) }),
   generateReport: () => ({ method: 'POST', url: '/reports/generate' }),
   bookmarkRecommendation: (data) => ({ method: 'POST', url: '/reports/recommendations/bookmark', data }),
-
-  listPrs: (params) => ({ method: 'GET', url: '/prs', params }),
-  prOverview: () => ({ method: 'GET', url: '/prs/overview' }),
-  syncPrs: () => ({ method: 'POST', url: '/prs/sync' }),
-  ackPr: (id) => ({ method: 'POST', url: byId('/prs', id, '/ack') }),
 
   deleteReviewSource: (id) => ({ method: 'DELETE', url: byId('/reviews/sources', id) }),
   uploadReviewSource: ({ file, categories }) => {

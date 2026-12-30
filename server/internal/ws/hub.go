@@ -21,7 +21,6 @@ const (
 	BookmarkReady      EventType = "bookmark.ready"
 	ReviewSourceStatus EventType = "review.source.status"
 	ReportReady        EventType = "report.ready"
-	PRFeedback         EventType = "pr.feedback"
 	ReviewDue          EventType = "review.due"
 )
 
@@ -123,7 +122,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // the number of recipients. Slow clients reconnect with a fresh snapshot.
 func (h *Hub) Broadcast(kind EventType, data any) (int, error) {
 	switch kind {
-	case ReviewSourceStatus, ReportFailed, SyncStatus, BookmarkReady, ReportReady, PRFeedback, ReviewDue:
+	case ReviewSourceStatus, ReportFailed, SyncStatus, BookmarkReady, ReportReady, ReviewDue:
 	default:
 		return 0, errors.New("unknown WebSocket event type")
 	}

@@ -6,8 +6,8 @@
 - Go + Gin + Gorm
 - `CloudWeGo Eino`（RAG 编排 / 结构化输出）
 - `github.com/rabbitmq/amqp091-go`（Exchange / Queue / ACK / Retry / DLQ）
-- Redis（缓存 / ETag / 同步状态）
-- SSE（AI 问答流）+ WebSocket（PR / 异步任务提醒）
+- Redis（任务去重与同步状态）
+- SSE（AI 问答流）+ WebSocket（异步任务提醒）
 
 ## 必读契约
 - `../docs/02-database-schema.md`

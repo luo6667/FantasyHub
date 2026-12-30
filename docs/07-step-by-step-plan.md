@@ -12,7 +12,7 @@
 - **验收**：`go test ./...` 通过；启动后 `GET /api/health` 返回 `{code:0, data:{status:"ok"}, msg:"ok"}`。
 
 ### B2 · 领域模型 + 枚举校验 + Gorm Schema 对齐
-- **目标**：按 `docs/02-database-schema.md` 定义全部 Gorm 模型、枚举常量（`purpose` / `doc_status` / `source_type` / `review_rating` / `mastery_state` / `pr_filter`）和 `repo` 层接口（先定义 interface + 内存 Mock 实现，方便无 DB 测试）。
+- **目标**：按 `docs/02-database-schema.md` 定义全部 Gorm 模型、枚举常量（`purpose` / `doc_status` / `source_type` / `review_rating` / `mastery_state`）和 `repo` 层接口（先定义 interface + 内存 Mock 实现，方便无 DB 测试）。
 - **验收**：模型字段/约束与 DDL 一一对应；枚举校验单测通过；无需启动 PG 即可编译测试。
 
 ### B3 · 核心纯逻辑模块（零外部依赖，最先跑通单测）
@@ -20,8 +20,7 @@
   1. 遗忘曲线调度（`forgot→1天`、`vague→3天`、`remembered→7天` + `mastery_state` 转换 + 记忆保持率估算）
   2. RRF 混合检索融合算法
   3. 引用编号硬校验（正则提取 `[n]`，核对召回切片边界，计算 `citation_verified/total`）
-  4. PR 新反馈判定（严格忽略本人 `luo6667` 操作）
-  5. 启动补偿检测决策逻辑（PR 超 15 分钟 / 本周 ISO 周报缺失 / 今日待复习 > 0）
+  5. 启动补偿检测决策逻辑（本周 ISO 周报缺失 / 今日待复习 > 0）
   6. 顶部同步胶囊百分比与文案计算
 - **验收**：以上 6 组核心算法单元测试全部 PASS。
 
@@ -35,7 +34,7 @@
   2. Markdown 标题感知切分器（保留 `heading_path` / `page_no` / overlap）
   3. RAG 问答编排图（输出 `citations` → `delta` 流 → `done`）
   4. 3 类 Structured Output（收藏富化、复习卡片抽取、周报摘要点评与推荐）+ 异步 LLM-as-a-Judge 评审
-  5. 网页抓取器（超时/反爬自动降级不阻塞）、GitHub API 客户端（Token + ETag）、SMTP 邮件器
+  5. 网页抓取器（超时/反爬自动降级不阻塞）、GitHub Trending 抓取器、SMTP 邮件器
 - **验收**：切分器与 Prompt/JSON 解析单测通过；抓取失败正确降级为 `degraded` 且保留 URL/标题。
 
 ### B6 · 系统接口 + WebSocket Hub + 收藏 API
@@ -46,8 +45,8 @@
 - **目标**：实现 **知识库全部 API**（上传 MD/PDF、RSS、列表/删除/重索引、切片原文定位、会话 CRUD、分享、存为笔记、点赞点踩、评审人工确认、统计与推荐）及 `POST /api/kb/chat/stream`（严格按 `citations → delta* → done` 推送 SSE，结束后异步投递 `kb.review_answer`）。
 - **验收**：用 `httptest` 验证 SSE 响应头为 `text/event-stream`、事件顺序与 JSON 格式完全正确。
 
-### B8 · 热点周报 API + PR 监控 API + 复习 API + 消费者装配
-- **目标**：补齐其余三页全部 REST API，将 B4 的 7 个 MQ Consumer 注册到 `cmd/server/main.go`（支持无外部服务时的优雅配置检查）。
+### B8 · 热点周报 API + 复习 API + 消费者装配
+- **目标**：补齐其余两页全部 REST API，将 B4 的 其余 MQ Consumer 注册到 `cmd/server/main.go`（支持无外部服务时的优雅配置检查）。
 - **验收**：`go build ./cmd/server` 成功，`go test ./...` 全部通过，逐条核对 `docs/05-api-contract.md` 无遗漏接口。
 
 ---
@@ -55,8 +54,8 @@
 ## 二、前端分步清单（`GPT-Frontend` · 只改 `web/`）
 
 ### F1 · 工程初始化 + 奶油编辑风 Design Tokens + 公共布局
-- **目标**：初始化 `Vue 3 + TS + Vite + Tailwind CSS + Element Plus + ECharts + Pinia + Axios`；在 `src/styles/tokens.css` 定义奶油编辑风配色/字体/圆角/边框变量；搭建满屏顶部导航布局（**无左侧全局栏**，统一品牌 **Fantasy Hub**，五页切换 + 全局搜索框 + 右侧同步状态胶囊）。
-- **验收**：`pnpm dev` 能打开框架页，顶部导航 5 页路由可切换，视觉风格贴近定稿图，宽屏占满无留白浪费。
+- **目标**：初始化 `Vue 3 + TS + Vite + Tailwind CSS + Element Plus + ECharts + Pinia + Axios`；在 `src/styles/tokens.css` 定义奶油编辑风配色/字体/圆角/边框变量；搭建满屏顶部导航布局（**无左侧全局栏**，统一品牌 **Fantasy Hub**，四页切换 + 全局搜索框 + 右侧同步状态胶囊）。
+- **验收**：`pnpm dev` 能打开框架页，顶部导航 4 页路由可切换，视觉风格贴近定稿图，宽屏占满无留白浪费。
 
 ### F2 · TS 契约类型 + Axios 封装 + Mock 开关 + WS/SSE 工具
 - **目标**：按 `docs/05-api-contract.md` 建立 `src/types/`、`src/api/`（统一解包 `{code,data,msg}`）、`VITE_USE_MOCK` 开关、`src/mocks/` 逼真 Mock 数据生成器、SSE 流式消费封装、WebSocket 客户端（Mock 模式下可模拟推送提醒）。
@@ -71,14 +70,10 @@
 - **验收**：提问后能看到引用先出、回答逐字流式出现、随后评审卡片从“核查中”变为完整结果。
 
 ### F5 · 页面三：热点周报页（`views/reports`）
-- **目标**：还原定稿图：期号切换、手动生成本周报告按钮、本周 AI 摘要、4 个 KPI 迷你趋势图（ECharts sparkline）、GitHub Trending 本周精选（语言筛选、Star 增量、AI 点评、趋势线）、与我相关推荐（推荐理由 + **一键收藏**）、本周关键词热度条形图、AI 观点精选、AI 资讯本周精选。
+- **目标**：还原定稿图：期号切换、手动生成本周报告按钮、本周 AI 摘要、3 个 KPI 迷你趋势图（ECharts sparkline）、GitHub Trending 本周精选（语言筛选、Star 增量、AI 点评、趋势线）、与我相关推荐（推荐理由 + **一键收藏**）、本周关键词热度条形图、AI 观点精选、AI 资讯本周精选。
 - **验收**：点击“一键收藏”状态变为已收藏且同步出现在收藏页 Mock 数据中；无“导出 Markdown/草稿”按钮。
 
-### F6 · 页面四：PR 监控页（`views/prs`）
-- **目标**：还原定稿图：4 个概览 KPI 卡、筛选 tab（全部/待评审/有反馈/CI 失败/已合并）、搜索、PR 列表（CI 检查数/新反馈徽标/分支/已阅按钮）、右栏 CI 状态环图（ECharts）、“需要你的反馈”待办列表、本周 PR 活动趋势面积图（ECharts）、手动同步按钮。
-- **验收**：筛选切换与“标记已阅”即时更新徽标与计数；顶部无多余的旧文案错位。
-
-### F7 · 页面五：复习页（`views/reviews`）
+### F7 · 页面四：复习页（`views/reviews`）
 - **目标**：还原定稿图：左栏复习来源文档列表与筛选；中栏翻卡交互（空格键翻面、参考答案与引用来源定位、`1/2/3` 快捷键对应 **忘记 1天 / 模糊 3天 / 记得 7天** 三档评分、进度条、编辑卡片/标记已掌握）；右栏遗忘曲线折线图（ECharts）、记忆掌握分布环图（已掌握/学习中/即将遗忘/新卡片）、最近复习记录、今日进度。
 - **验收**：键盘空格翻卡 + 按 `1/2/3` 评分后自动切下一张，环图与最近记录实时更新，无自测题。
 

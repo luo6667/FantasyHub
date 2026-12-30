@@ -104,7 +104,7 @@ func TestConsumeSetsQoSAndAcknowledgesCompletedDuplicates(t *testing.T) {
 		prefetch int
 	}{
 		{mq.BookmarkEnrich, 3}, {mq.ReviewImport, 2},
-		{mq.ReportWeekly, 1}, {mq.ReportNotify, 1}, {mq.PRSync, 1},
+		{mq.ReportWeekly, 1}, {mq.ReportNotify, 1},
 	} {
 		t.Run(string(test.event), func(t *testing.T) {
 			message := taskEnvelope(t, test.event)
@@ -183,7 +183,7 @@ func TestConsumeCallsFailureHookBeforeDeadLettering(t *testing.T) {
 		{"permanent failure", 0, errors.New("invalid source data")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			msg := taskEnvelope(t, mq.PRSync)
+			msg := taskEnvelope(t, mq.ReportWeekly)
 			msg.Attempt = test.attempt
 			broker := &fakeBroker{}
 			broker.deliver(t, msg, msg)
@@ -232,7 +232,7 @@ func TestConsumeRequeuesIfRetryPublishOrFailureHookFails(t *testing.T) {
 
 func TestConsumeDeadLettersMalformedAndMisroutedTasks(t *testing.T) {
 	broker := &fakeBroker{}
-	broker.deliver(t, taskEnvelope(t, mq.PRSync))
+	broker.deliver(t, taskEnvelope(t, mq.ReportWeekly))
 	broker.deliveries = append(broker.deliveries, amqp.Delivery{
 		Acknowledger: broker, DeliveryTag: 2, Body: []byte(`{"not":"an envelope"}`),
 	})

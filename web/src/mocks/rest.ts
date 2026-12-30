@@ -2,7 +2,6 @@ import { isAiProject } from '../views/reports/presentation'
 import { ApiError } from '../api/errors'
 import type { ListPage, PageQuery, ApiEnvelope, OperationName, RestInput, RestOutput } from '../types/rest'
 import { bookmarkHandlers } from './bookmarks'
-import { prHandlers } from './prs'
 import { reportHandlers } from './reports'
 import { reviewHandlers } from './reviews'
 import { systemHandlers } from './system'
@@ -33,10 +32,6 @@ const handlers: Handlers = {
   recommendationPage: (query) => paginate(reportHandlers.getReport(query.issue).recommendations
     .filter((item) => matches(query, [item.title, item.desc, item.lang].join(' '))), query),
   reportPage: (query) => paginate(reportHandlers.listReports().filter((issue) => matches(query, issue.issue_key + ' ' + issue.issue_no)), query),
-  prPage: (query) => {
-    const rows = prHandlers.listPrs(query)
-    return paginate(query.order === 'oldest' ? [...rows].reverse() : rows, query, (item) => item.id)
-  },
   reviewCardPage: (query) => paginate(reviewHandlers.reviewQueue().filter((card) => matches(query, card.question))
     .sort((a, b) => (query.order === 'count_asc' ? 1 : -1) * (a.review_count - b.review_count)), query),
   reviewPointPage: (query) => paginate(reviewHandlers.reviewQueue({ doc_id: query.id }).filter((card) => matches(query, card.question)), query),
@@ -44,7 +39,6 @@ const handlers: Handlers = {
   ...systemHandlers,
   ...bookmarkHandlers,
   ...reportHandlers,
-  ...prHandlers,
   ...reviewHandlers,
 }
 

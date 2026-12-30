@@ -148,12 +148,6 @@ func (e *workerEvents) Broadcast(event ws.EventType, data any) (int, error) {
 	return 1, nil
 }
 
-type workerPR struct{ observed service.ObservedPR }
-
-func (pr workerPR) PullRequests(context.Context, string, time.Time, map[string]model.GitHubPR) ([]service.ObservedPR, error) {
-	return []service.ObservedPR{pr.observed}, nil
-}
-
 func fixtureWorkers() (service.Workers, *testingPublisher, service.JobLedger) {
 	now := time.Date(2026, 12, 26, 14, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
@@ -163,7 +157,7 @@ func fixtureWorkers() (service.Workers, *testingPublisher, service.JobLedger) {
 	worker := service.Workers{
 		Repos: repos, Jobs: jobs, AI: &workerModel{}, Events: &workerEvents{},
 		Pages: workerPage{}, Documents: service.LocalDocumentLoader{}, Reports: workerWeeklySources{}, Mailer: &workerMail{},
-		PROwner: "owner", Now: clock,
+		Now: clock,
 	}
 	return worker, publisher, service.JobLedger{Runs: repos.JobRuns, Reservations: repo.NewMemoryReservations(clock), Now: clock}
 }
@@ -194,7 +188,7 @@ func deliverWorkerMessages(t *testing.T, w service.Workers, ledger service.JobLe
 	t.Helper()
 	event := messages[0].EventType
 	prefetch := map[mq.EventType]int{
-		mq.BookmarkEnrich: 3, mq.ReviewImport: 2, mq.ReportWeekly: 1, mq.ReportNotify: 1, mq.PRSync: 1,
+		mq.BookmarkEnrich: 3, mq.ReviewImport: 2, mq.ReportWeekly: 1, mq.ReportNotify: 1,
 	}
 	delivery := &workerDelivery{
 		deliveries: make(chan amqp.Delivery, len(messages)), queue: "q." + string(event), expectedQos: prefetch[event],
@@ -314,38 +308,10 @@ func TestReportWorkerPersistsMetricsAndSendsOneNotification(t *testing.T) {
 	}
 }
 
-func TestPRWorkerPreservesAcknowledgementOnResync(t *testing.T) {
-	w, _, ledger := fixtureWorkers()
-	ctx := context.Background()
-	observed := service.ObservedPR{
-		Row: model.GitHubPR{RepoFullName: "example/project", PRNumber: 6, Title: "Improve CI", State: model.PRStateOpen},
-		Activities: []service.PRActivity{
-			{Kind: service.PRActivityChangesRequested, Author: "maintainer", OccurredAt: w.Now().Add(-2 * time.Minute)},
-			{Kind: service.PRActivityComment, Author: "OWNER", OccurredAt: w.Now().Add(-time.Minute)},
-		},
-	}
-	w.PRs = workerPR{observed}
-	runRegistered(t, w, ledger, testEnvelope(t, w, mq.PRSync, "pr:sync", struct{}{}))
-	rows, err := w.Repos.PullRequests.List(ctx)
-	if err != nil || len(rows) != 1 || !rows[0].HasNewFeedback || rows[0].LastFeedbackBy != "maintainer" {
-		t.Fatalf("PRs = %+v, err %v", rows, err)
-	}
-	prs := service.NewPRService(w.Repos, w.Jobs, w.Now)
-	if _, err := prs.Acknowledge(ctx, rows[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	runRegistered(t, w, ledger, testEnvelope(t, w, mq.PRSync, "pr:sync", struct{}{}))
-	rows, err = w.Repos.PullRequests.List(ctx)
-	events := w.Events.(*workerEvents)
-	if err != nil || len(rows) != 1 || rows[0].HasNewFeedback || len(events.types) != 1 || events.types[0] != ws.PRFeedback {
-		t.Fatalf("PRs = %+v, events %v, err %v", rows, events.types, err)
-	}
-}
-
 func TestJobLedgerSkipsOldAttemptsAndPersistsDeadLetters(t *testing.T) {
 	w, _, ledger := fixtureWorkers()
 	ctx := context.Background()
-	message := testEnvelope(t, w, mq.PRSync, "pr:sync", struct{}{})
+	message := testEnvelope(t, w, mq.ReviewImport, "review:test", struct{}{})
 	calls := 0
 	run := func(message mq.Envelope, outcome mq.JobOutcome, want mq.Disposition) {
 		t.Helper()
@@ -392,7 +358,7 @@ func TestConsumerRunnerStartsAllSubscriptions(t *testing.T) {
 	go func() { done <- mq.RunConsumers(ctx, broker, ledger, registrations, nil) }()
 	want := map[mq.EventType]bool{
 		mq.BookmarkEnrich: true, mq.ReviewImport: true,
-		mq.ReportWeekly: true, mq.ReportNotify: true, mq.PRSync: true,
+		mq.ReportWeekly: true, mq.ReportNotify: true,
 	}
 	for len(want) > 0 {
 		select {

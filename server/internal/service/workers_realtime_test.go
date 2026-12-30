@@ -99,22 +99,14 @@ func TestWorkspacePublishesContractEventsFromMockJobs(t *testing.T) {
 	hub := ws.NewHub(nil)
 	t.Cleanup(hub.Close)
 	w.Events = hub
-	w.PRs = workerPR{service.ObservedPR{
-		Row: model.GitHubPR{RepoFullName: "example/project", PRNumber: 4, Title: "Improve retrieval",
-			State: model.PRStateOpen, ReviewState: model.PRReviewStateChangesRequested},
-		Activities: []service.PRActivity{
-			{Kind: service.PRActivityChangesRequested, Author: "maintainer", OccurredAt: w.Now().Add(-time.Minute)},
-		},
-	}}
 	bookmarks := service.NewBookmarkService(w.Repos, w.Jobs, w.Now)
 	system := service.NewSystemService(w.Repos, w.Jobs, ledger.Reservations, hub, service.SystemOptions{
-		Now: w.Now, PRMonitoringEnabled: true, PRSyncStaleAfter: 15 * time.Minute,
+		Now: w.Now,
 	})
 	reports := service.NewReportService(w.Repos, w.Jobs, bookmarks, w.Now)
-	prs := service.NewPRService(w.Repos, w.Jobs, w.Now)
 	reviews := service.NewReviewService(w.Repos, w.Now)
 	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub,
-		handler.WithDashboard(reports, prs, reviews))
+		handler.WithDashboard(reports, reviews))
 	httpServer := httptest.NewServer(router)
 	t.Cleanup(httpServer.Close)
 	received := connectWorkerEvents(t, httpServer.URL)
@@ -165,18 +157,11 @@ func TestWorkspacePublishesContractEventsFromMockJobs(t *testing.T) {
 	}
 
 	startup, err := system.CatchUp(ctx)
-	if err != nil || !slices.Equal(startup.Triggered, []mq.EventType{mq.PRSync, mq.ReportWeekly}) || startup.DueReviewCount != 1 {
+	if err != nil || !slices.Equal(startup.Triggered, []mq.EventType{mq.ReportWeekly}) || startup.DueReviewCount != 1 {
 		t.Fatalf("startup compensation = %+v, err %v", startup, err)
 	}
 	expectWorkerEvent(t, received, "review.due", `{"due_count":1}`)
-	expectWorkerEvent(t, received, "sync.status", `{"percent":67,"state":"syncing","active_jobs":2}`)
-	consumeNext(mq.PRSync)
-	pullRequests, err := prs.List(ctx, model.PRFilterHasFeedback, "")
-	if err != nil || len(pullRequests) != 1 {
-		t.Fatalf("PR feedback = %+v, err %v", pullRequests, err)
-	}
-	expectWorkerEvent(t, received, "pr.feedback", fmt.Sprintf(`{"pr_id":%q,"repo":"example/project","title":"Improve retrieval","reason":"changes_requested"}`,
-		pullRequests[0].ID.String()))
+	expectWorkerEvent(t, received, "sync.status", `{"percent":100,"state":"syncing","active_jobs":1}`)
 	consumeNext(mq.ReportWeekly)
 	expectWorkerEvent(t, received, "report.ready", `{"issue_key":"2026-W52","status":"ready"}`)
 	consumeNext(mq.ReportNotify)

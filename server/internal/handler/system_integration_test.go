@@ -31,20 +31,13 @@ func TestSystemSyncStatusAndProjectedGlobalSearch(t *testing.T) {
 	}
 	saveRow(t, f.repos.Documents, doc)
 	saveRow(t, f.repos.Documents, model.ReviewDocument{Title: "Unrelated", Status: model.DocStatusParsing})
-	pr := model.GitHubPR{
-		ID: uuid.New(), Title: "Improve retrieval", RepoFullName: "owner/rag-api",
-		URL: "https://github.com/owner/rag-api/pull/1", GitHubUpdatedAt: f.now,
-	}
-	saveRow(t, f.repos.PullRequests, pr)
-	finished := f.now.Add(-2 * time.Minute)
-	saveRow(t, f.repos.JobRuns, model.JobRun{JobType: "pr.sync", Status: model.JobStatusSucceeded, FinishedAt: &finished})
 	saveRow(t, f.repos.JobRuns, model.JobRun{JobType: string(mq.ReviewImport), Status: model.JobStatusRunning})
 
 	assertJSON(t, callWorkspace(f.router, http.MethodGet, "/api/system/sync-status", ""),
-		`{"code":0,"data":{"percent":60,"state":"syncing","last_synced_at":"2026-12-26T11:58:00+08:00","last_synced_human":"2分钟前","active_jobs":1},"msg":"ok"}`)
+		`{"code":0,"data":{"percent":50,"state":"syncing","last_synced_at":"2026-12-26T11:30:00+08:00","last_synced_human":"30分钟前","active_jobs":1},"msg":"ok"}`)
 	assertJSON(t, callWorkspace(f.router, http.MethodGet, "/api/system/search?q=RaG", ""),
-		fmt.Sprintf(`{"code":0,"data":{"bookmarks":[{"id":%q,"title":"RAG Bookmark","url":%q}],"documents":[{"id":%q,"title":"RAG Handbook","source_type":"markdown"}],"prs":[{"id":%q,"title":"Improve retrieval","repo_full_name":"owner/rag-api","url":%q}]},"msg":"ok"}`,
-			bookmark.ID.String(), bookmark.URL, doc.ID.String(), pr.ID.String(), pr.URL))
+		fmt.Sprintf(`{"code":0,"data":{"bookmarks":[{"id":%q,"title":"RAG Bookmark","url":%q}],"documents":[{"id":%q,"title":"RAG Handbook","source_type":"markdown"}]},"msg":"ok"}`,
+			bookmark.ID.String(), bookmark.URL, doc.ID.String()))
 }
 
 func TestCatchUpQueuesOnceAndRemindsOnlyConnectedWorkbench(t *testing.T) {
@@ -53,16 +46,16 @@ func TestCatchUpQueuesOnceAndRemindsOnlyConnectedWorkbench(t *testing.T) {
 	saveRow(t, f.repos.ReviewCards, model.ReviewCard{NextReviewAt: f.now})
 	saveRow(t, f.repos.ReviewCards, model.ReviewCard{NextReviewAt: f.now.Add(time.Minute)})
 	initial := parseWorkspaceResponse[service.CatchUpResult](t, callWorkspace(f.router, http.MethodPost, "/api/system/catch-up", ""), 200, 0)
-	if !slices.Equal(initial.Triggered, []mq.EventType{mq.PRSync, mq.ReportWeekly}) || initial.DueReviewCount != 2 {
+	if !slices.Equal(initial.Triggered, []mq.EventType{mq.ReportWeekly}) || initial.DueReviewCount != 2 {
 		t.Fatalf("startup catch-up returned %+v", initial)
 	}
 	tasks := f.broker.tasks()
-	if len(tasks) != 2 || tasks[0].EventType != mq.PRSync || tasks[1].DedupeKey != "report:2026-W52" {
+	if len(tasks) != 1 || tasks[0].EventType != mq.ReportWeekly || tasks[0].DedupeKey != "report:2026-W52" {
 		t.Fatalf("unexpected startup publications: %+v", tasks)
 	}
 	var weekly map[string]string
-	if err := json.Unmarshal(tasks[1].Payload, &weekly); err != nil || weekly["issue_key"] != "2026-W52" {
-		t.Errorf("weekly task payload=%s, err=%v", tasks[1].Payload, err)
+	if err := json.Unmarshal(tasks[0].Payload, &weekly); err != nil || weekly["issue_key"] != "2026-W52" {
+		t.Errorf("weekly task payload=%s, err=%v", tasks[0].Payload, err)
 	}
 	server := httptest.NewServer(f.router)
 	t.Cleanup(server.Close)
@@ -81,16 +74,13 @@ func TestCatchUpQueuesOnceAndRemindsOnlyConnectedWorkbench(t *testing.T) {
 	if got := readWorkspaceEvent(t, events); got.Type != ws.BookmarkReady {
 		t.Errorf("unexpected notification after repeated catch-up: %+v", got)
 	}
-	if len(f.broker.tasks()) != 2 {
+	if len(f.broker.tasks()) != 1 {
 		t.Error("repeat catch-up published duplicate jobs")
 	}
 }
 
-func TestCatchUpUsesJobAndWeeklyReportHistory(t *testing.T) {
+func TestCatchUpUsesWeeklyReportHistory(t *testing.T) {
 	f := newWorkspaceFixture(t)
-	saveRow(t, f.repos.JobRuns, model.JobRun{
-		JobType: "pr.sync", Status: model.JobStatusSucceeded, CreatedAt: f.now.Add(-15 * time.Minute),
-	})
 	saveRow(t, f.repos.Reports, model.WeeklyReport{IssueKey: "2026-W52", Status: model.ReportStatusReady})
 	assertJSON(t, callWorkspace(f.router, http.MethodPost, "/api/system/catch-up", ""),
 		`{"code":0,"data":{"triggered":[],"due_review_count":0},"msg":"ok"}`)
@@ -101,9 +91,6 @@ func TestCatchUpUsesJobAndWeeklyReportHistory(t *testing.T) {
 
 func TestCatchUpRestartsAnUnfinishedReportWhenNoJobIsActive(t *testing.T) {
 	f := newWorkspaceFixture(t)
-	saveRow(t, f.repos.JobRuns, model.JobRun{
-		JobType: "pr.sync", Status: model.JobStatusSucceeded, CreatedAt: f.now,
-	})
 	saveRow(t, f.repos.Reports, model.WeeklyReport{IssueKey: "2026-W52", Status: model.ReportStatusGenerating})
 	assertJSON(t, callWorkspace(f.router, http.MethodPost, "/api/system/catch-up", ""),
 		`{"code":0,"data":{"triggered":["report.weekly"],"due_review_count":0},"msg":"ok"}`)
@@ -119,9 +106,9 @@ func TestCatchUpRetriesUnpublishedWorkAfterFailure(t *testing.T) {
 	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, "/api/system/catch-up", ""), 503, 50301)
 	f.broker.err = nil
 	assertJSON(t, callWorkspace(f.router, http.MethodPost, "/api/system/catch-up", ""),
-		`{"code":0,"data":{"triggered":["pr.sync","report.weekly"],"due_review_count":0},"msg":"ok"}`)
+		`{"code":0,"data":{"triggered":["report.weekly"],"due_review_count":0},"msg":"ok"}`)
 	jobs, err := f.repos.JobRuns.List(context.Background())
-	if err != nil || len(jobs) != 4 || len(f.broker.tasks()) != 2 {
+	if err != nil || len(jobs) != 2 || len(f.broker.tasks()) != 1 {
 		t.Errorf("job ledger=%+v, publications=%d, err=%v", jobs, len(f.broker.tasks()), err)
 	}
 }
@@ -143,7 +130,7 @@ func TestCatchUpConcurrentRequestsClaimEachJobOnce(t *testing.T) {
 		result := parseWorkspaceResponse[service.CatchUpResult](t, <-results, 200, 0)
 		triggered += len(result.Triggered)
 	}
-	if triggered != 2 || len(f.broker.tasks()) != 2 {
+	if triggered != 1 || len(f.broker.tasks()) != 1 {
 		t.Errorf("concurrent catch-up reported %d triggers and published %d jobs", triggered, len(f.broker.tasks()))
 	}
 }

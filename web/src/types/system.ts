@@ -9,14 +9,13 @@ export interface SyncStatus {
 }
 
 export interface CatchUpResult {
-  triggered: ('pr.sync' | 'report.weekly')[]
+  triggered: 'report.weekly'[]
   due_review_count: number
 }
 
 export interface GlobalSearch {
   bookmarks: { id: string; title: string; url: string }[]
   documents: { id: string; title: string; source_type: 'markdown' | 'pdf' }[]
-  prs: { id: string; title: string; repo_full_name: string; url: string }[]
 }
 
 export interface QueuedJob {

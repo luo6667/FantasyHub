@@ -44,7 +44,6 @@ type Repositories struct {
 	DeleteReviewDocument func(context.Context, uuid.UUID) (model.ReviewDocument, error)
 	Chunks               ChunkRepository
 	Reports              Repository[model.WeeklyReport]
-	PullRequests         Repository[model.GitHubPR]
 	ReviewCards          Repository[model.ReviewCard]
 	ReviewSummaryPage    func(context.Context, string, bool, int, int) (ReviewSummaryPage, error)
 	DeleteReviewCard     func(context.Context, uuid.UUID) error
