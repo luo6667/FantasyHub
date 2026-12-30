@@ -15,9 +15,9 @@ func TestAPIEnums(t *testing.T) {
 	}{
 		{"purpose", []string{"learn", "use", "reference", "interview", "inspire", "tool"}, "learning",
 			func(s string) bool { return model.Purpose(s).Valid() }},
-		{"doc_status", []string{"pending", "parsing", "embedding", "ready", "failed"}, "indexed",
+		{"doc_status", []string{"pending", "parsing", "ready", "failed"}, "indexed",
 			func(s string) bool { return model.DocStatus(s).Valid() }},
-		{"source_type", []string{"markdown", "pdf", "rss", "web"}, "md",
+		{"source_type", []string{"markdown", "pdf"}, "md",
 			func(s string) bool { return model.SourceType(s).Valid() }},
 		{"review_rating", []string{"forgot", "vague", "remembered"}, "remember",
 			func(s string) bool { return model.ReviewRating(s).Valid() }},

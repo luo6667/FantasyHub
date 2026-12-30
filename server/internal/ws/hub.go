@@ -16,15 +16,13 @@ import (
 type EventType string
 
 const (
-	CardsReady    EventType = "review.cards.ready"
-	ReportFailed  EventType = "report.failed"
-	SyncStatus    EventType = "sync.status"
-	BookmarkReady EventType = "bookmark.ready"
-	KBDocStatus   EventType = "kb.doc.status"
-	KBReviewReady EventType = "kb.review.ready"
-	ReportReady   EventType = "report.ready"
-	PRFeedback    EventType = "pr.feedback"
-	ReviewDue     EventType = "review.due"
+	ReportFailed       EventType = "report.failed"
+	SyncStatus         EventType = "sync.status"
+	BookmarkReady      EventType = "bookmark.ready"
+	ReviewSourceStatus EventType = "review.source.status"
+	ReportReady        EventType = "report.ready"
+	PRFeedback         EventType = "pr.feedback"
+	ReviewDue          EventType = "review.due"
 )
 
 const (
@@ -125,7 +123,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // the number of recipients. Slow clients reconnect with a fresh snapshot.
 func (h *Hub) Broadcast(kind EventType, data any) (int, error) {
 	switch kind {
-	case CardsReady, ReportFailed, SyncStatus, BookmarkReady, KBDocStatus, KBReviewReady, ReportReady, PRFeedback, ReviewDue:
+	case ReviewSourceStatus, ReportFailed, SyncStatus, BookmarkReady, ReportReady, PRFeedback, ReviewDue:
 	default:
 		return 0, errors.New("unknown WebSocket event type")
 	}

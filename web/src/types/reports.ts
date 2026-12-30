@@ -41,7 +41,7 @@ export interface ReportArticle {
 export interface SaveRecommendation {
   title: string
   url: string
-  purpose?: Purpose
+  purpose: Purpose
   tags?: string[]
 }
 
@@ -58,6 +58,8 @@ export interface Recommendation {
 
 export interface WeeklyReport extends ReportIssue {
   ai_summary: string
+  project_languages?: string[]
+  has_ai_projects?: boolean
   metrics: ReportMetrics
   trending_repos: TrendingRepo[]
   ai_news: ReportArticle[]

@@ -1,14 +1,24 @@
-import { BookOpen, Bookmark, BriefcaseBusiness, Lightbulb, Rocket, Wrench } from '@lucide/vue'
-import type { Purpose } from '../../types/bookmarks'
+import { BookOpen, Bookmark, Bot, BriefcaseBusiness, CalendarDays, Database, Folder, Lightbulb, PanelsTopLeft, Rocket, Server, Star, Wrench } from '@lucide/vue'
 
-export const purposeInfo = {
-  learn: { label: '想学', description: '系统学习 · 教程与经典项目', icon: BookOpen },
-  use: { label: '想用', description: '直接上手 · 可跑的工具与 Demo', icon: Rocket },
-  reference: { label: '参考', description: '查询指南 · 架构与最佳实践', icon: Bookmark },
-  interview: { label: '面试', description: '备战求职 · 题库与面经', icon: BriefcaseBusiness },
-  inspire: { label: '灵感', description: '激发创意 · 产品与设计案例', icon: Lightbulb },
-  tool: { label: '工具', description: '效率提升 · 日常高频使用', icon: Wrench },
-} satisfies Record<Purpose, { label: string; description: string; icon: typeof Bookmark }>
+export const categoryIcons = {
+  frontend: { label: '前端', component: PanelsTopLeft },
+  backend: { label: '后端', component: Server },
+  database: { label: '数据库', component: Database },
+  robot: { label: 'AI Agent', component: Bot },
+  calendar: { label: '日常使用', component: CalendarDays },
+  star: { label: '好用的项目', component: Star },
+  folder: { label: '其他', component: Folder },
+  book: { label: '学习', component: BookOpen },
+  rocket: { label: '上手', component: Rocket },
+  bookmark: { label: '参考', component: Bookmark },
+  briefcase: { label: '面试', component: BriefcaseBusiness },
+  lightbulb: { label: '灵感', component: Lightbulb },
+  wrench: { label: '工具', component: Wrench },
+}
+
+export function categoryIcon(icon: string) {
+  return categoryIcons[icon as keyof typeof categoryIcons]?.component ?? Folder
+}
 
 const artwork = import.meta.glob<string>('../../assets/bookmarks/*.webp', {
   eager: true, query: '?url', import: 'default',

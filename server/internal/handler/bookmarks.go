@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -26,11 +27,7 @@ func registerBookmarks(routes *gin.RouterGroup, bookmarks *service.BookmarkServi
 			query.LimitPerGroup = limit
 		}
 		items, err := bookmarks.List(c.Request.Context(), query)
-		if err != nil {
-			writeServiceError(c, err)
-			return
-		}
-		response.OK(c, items)
+		listResponse(c, items, err, func(item service.BookmarkView) string { return item.ID.String() })
 	})
 	routes.GET("/groups", func(c *gin.Context) {
 		groups, err := bookmarks.Groups(c.Request.Context())
@@ -40,13 +37,62 @@ func registerBookmarks(routes *gin.RouterGroup, bookmarks *service.BookmarkServi
 		}
 		response.OK(c, groups)
 	})
-	routes.GET("/daily-digest", func(c *gin.Context) {
-		digest, err := bookmarks.DailyDigest(c.Request.Context())
+	routes.POST("/groups", func(c *gin.Context) {
+		saveBookmarkCategory(c, bookmarks, "")
+	})
+	routes.PATCH("/groups/order", func(c *gin.Context) {
+		input, ok := requestJSON[struct {
+			Order []model.Purpose `json:"order"`
+		}](c)
+		if !ok {
+			return
+		}
+		if err := bookmarks.OrderCategories(c.Request.Context(), input.Order); err != nil {
+			writeServiceError(c, err)
+			return
+		}
+		response.OK(c, nil)
+	})
+	routes.PATCH("/groups/:purpose", func(c *gin.Context) {
+		saveBookmarkCategory(c, bookmarks, model.Purpose(c.Param("purpose")))
+	})
+	routes.DELETE("/groups/:purpose", func(c *gin.Context) {
+		err := bookmarks.DeleteCategory(c.Request.Context(), model.Purpose(c.Param("purpose")), model.Purpose(c.Query("target")))
 		if err != nil {
 			writeServiceError(c, err)
 			return
 		}
-		response.OK(c, digest)
+		response.OK(c, nil)
+	})
+	routes.GET("/tags", func(c *gin.Context) {
+		tags, err := bookmarks.Tags(c.Request.Context())
+		if err != nil {
+			writeServiceError(c, err)
+			return
+		}
+		tags = slices.DeleteFunc(tags, func(tag service.BookmarkTagView) bool { return !containsSearch(c.Query("q"), tag.Name) })
+		listResponse(c, tags, nil, nil)
+	})
+	routes.POST("/tags", func(c *gin.Context) {
+		input, ok := requestJSON[struct {
+			Name     string `json:"name"`
+			Previous string `json:"previous"`
+		}](c)
+		if !ok {
+			return
+		}
+		if err := bookmarks.SaveTag(c.Request.Context(), input.Previous, input.Name); err != nil {
+			writeServiceError(c, err)
+			return
+		}
+		response.OK(c, nil)
+	})
+	routes.DELETE("/tags", func(c *gin.Context) {
+		if err := bookmarks.DeleteTag(c.Request.Context(), c.Query("name")); err != nil {
+			writeServiceError(c, err)
+			return
+		}
+		response.OK(c, nil)
 	})
 	routes.POST("", func(c *gin.Context) {
 		input, ok := requestJSON[service.BookmarkCreate](c)
@@ -89,16 +135,18 @@ func registerBookmarks(routes *gin.RouterGroup, bookmarks *service.BookmarkServi
 		response.OK(c, nil)
 		_ = system.BroadcastSyncStatus(c.Request.Context())
 	})
-	routes.POST("/:id/re-enrich", func(c *gin.Context) {
-		id, ok := pathID(c)
-		if !ok {
-			return
-		}
-		if err := bookmarks.ReEnrich(c.Request.Context(), id); err != nil {
-			writeServiceError(c, err)
-			return
-		}
-		response.OK(c, gin.H{"status": "queued"})
-		_ = system.BroadcastSyncStatus(c.Request.Context())
-	})
+
+}
+
+func saveBookmarkCategory(c *gin.Context, bookmarks *service.BookmarkService, purpose model.Purpose) {
+	input, ok := requestJSON[service.BookmarkCategoryInput](c)
+	if !ok {
+		return
+	}
+	category, err := bookmarks.SaveCategory(c.Request.Context(), purpose, *input)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, category)
 }

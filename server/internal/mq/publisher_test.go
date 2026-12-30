@@ -35,7 +35,7 @@ func TestPublishTaskUsesDocumentedEnvelope(t *testing.T) {
 	publisher := &fakePublisher{}
 	id := uuid.MustParse("00000000-0000-4000-8000-000000000012")
 	created := time.Date(2026, 12, 26, 15, 30, 0, 0, time.FixedZone("UTC+8", 8*60*60))
-	envelope, err := mq.NewEnvelope(id, mq.KBIngest, "kb_ingest:doc", created, json.RawMessage(`{"doc_id":"doc"}`))
+	envelope, err := mq.NewEnvelope(id, mq.ReviewImport, "review_import:doc", created, json.RawMessage(`{"doc_id":"doc"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestPublishTaskUsesDocumentedEnvelope(t *testing.T) {
 		t.Fatalf("publications = %d, want 1", len(publisher.published))
 	}
 	got := publisher.published[0]
-	if got.exchange != "fh.tasks" || got.key != "kb.ingest" || got.message.DeliveryMode != amqp.Persistent ||
+	if got.exchange != "fh.tasks" || got.key != "review.import" || got.message.DeliveryMode != amqp.Persistent ||
 		got.message.ContentType != "application/json" || got.message.MessageId != id.String() {
 		t.Errorf("unexpected primary publication: %+v", got)
 	}
@@ -54,7 +54,7 @@ func TestPublishTaskUsesDocumentedEnvelope(t *testing.T) {
 	if err := json.Unmarshal(got.message.Body, &actual); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(`{"job_id":"00000000-0000-4000-8000-000000000012","event_type":"kb.ingest","dedupe_key":"kb_ingest:doc","attempt":0,"max_retries":3,"created_at":"2026-12-26T15:30:00+08:00","payload":{"doc_id":"doc"}}`), &want); err != nil {
+	if err := json.Unmarshal([]byte(`{"job_id":"00000000-0000-4000-8000-000000000012","event_type":"review.import","dedupe_key":"review_import:doc","attempt":0,"max_retries":2,"created_at":"2026-12-26T15:30:00+08:00","payload":{"doc_id":"doc"}}`), &want); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(actual, want) {

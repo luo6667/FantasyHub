@@ -1,6 +1,23 @@
 import { CircleCheck, Contrast, RotateCcw } from '@lucide/vue'
-import type { DocStatus, SourceType } from '../../types/knowledge'
-import type { MasteryState, ReviewCard, ReviewFilter, ReviewRating, ReviewSource } from '../../types/reviews'
+import type { DocStatus, SourceType, MasteryState, ReviewCard, ReviewCategory, ReviewFilter, ReviewRating, ReviewSource } from '../../types/reviews'
+
+export const reviewCategories = [
+  { id: 'frontend', label: '前端' },
+  { id: 'backend', label: '后端' },
+  { id: 'database', label: '数据库' },
+  { id: 'ai_agent', label: 'AI Agent' },
+  { id: 'engineering', label: '工程化' },
+  { id: 'other', label: '其他' },
+] as const satisfies ReadonlyArray<{ id: ReviewCategory; label: string }>
+
+export function sourceCardCount(source: ReviewSource, filter: ReviewFilter) {
+  switch (filter) {
+    case 'due': return source.due_count
+    case 'learning': return source.learning_count
+    case 'mastered': return source.mastered_count
+    case 'all': return source.card_count
+  }
+}
 
 export const reviewFilters = ['all', 'due', 'learning', 'mastered'] as const
 export const filterLabels: Record<ReviewFilter, string> = { all: '全部', due: '待复习', learning: '学习中', mastered: '已掌握' }
@@ -22,11 +39,11 @@ export const ratings = [
 export const ratingLabels: Record<ReviewRating, string> = { forgot: '忘记', vague: '模糊记得', remembered: '记得' }
 export const difficultyLabels: Record<ReviewCard['difficulty'], string> = { easy: '简单', medium: '中等', hard: '困难' }
 
-const sourceNames: Record<SourceType, string> = { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS', web: '网页' }
-const sourceStatuses: Record<DocStatus, string> = { ready: '已索引', pending: '待处理', parsing: '解析中', embedding: '向量化中', failed: '处理失败' }
+const sourceNames: Record<SourceType, string> = { markdown: 'Markdown', pdf: 'PDF', }
+const sourceStatuses: Record<DocStatus, string> = { ready: '可复习', pending: '等待处理', parsing: '生成知识点中', failed: '生成失败' }
 
 export function sourceStatus(source: ReviewSource) {
-  return source.source_type === 'rss' && source.status === 'ready' ? '已同步' : sourceStatuses[source.status]
+  return sourceStatuses[source.status]
 }
 
 export function sourceSummary(source: ReviewSource) {

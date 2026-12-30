@@ -28,7 +28,7 @@ Docker 教程里的 `docker ps`、`docker logs`、`docker exec` 等常用命令�
    podman machine list
    # 如果机器已停止，取消下一行的注释并填入 list 显示的名称
    # podman machine start '机器名'
-   podman info
+   po dman info
    podman compose version
    ```
 

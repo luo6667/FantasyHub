@@ -4,7 +4,6 @@ import { pages } from './pages'
 
 const views = {
   bookmarks: () => import('../views/bookmarks/BookmarksView.vue'),
-  knowledge: () => import('../views/knowledge/KnowledgeView.vue'),
   reports: () => import('../views/reports/ReportsView.vue'),
   prs: () => import('../views/prs/PrMonitorView.vue'),
   reviews: () => import('../views/reviews/ReviewsView.vue'),

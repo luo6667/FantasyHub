@@ -25,8 +25,8 @@ type ReviewCard struct {
 	CreatedAt      time.Time    `gorm:"type:timestamptz;not null;default:now()"`
 	UpdatedAt      time.Time    `gorm:"type:timestamptz;not null;default:now()"`
 
-	Document *KBDocument `gorm:"foreignKey:DocID;references:ID;constraint:review_cards_doc_id_fkey,OnDelete:CASCADE" json:"-"`
-	Chunk    *KBChunk    `gorm:"foreignKey:ChunkID;references:ID;constraint:review_cards_chunk_id_fkey,OnDelete:SET NULL" json:"-"`
+	Document *ReviewDocument `gorm:"foreignKey:DocID;references:ID;constraint:review_cards_doc_id_fkey,OnDelete:CASCADE" json:"-"`
+	Chunk    *ReviewChunk    `gorm:"foreignKey:ChunkID;references:ID;constraint:review_cards_chunk_id_fkey,OnDelete:SET NULL" json:"-"`
 }
 
 func (ReviewCard) TableName() string { return "review_cards" }

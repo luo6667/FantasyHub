@@ -2,24 +2,63 @@
 import { ElDialog, ElInput } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { request } from '../../api'
-import { purposes } from '../../types/bookmarks'
-import type { Bookmark, Purpose } from '../../types/bookmarks'
-import { asWebUrl, errorMessage, purposeInfo } from './catalog'
+import type { Bookmark, BookmarkCategory, BookmarkTag, Purpose } from '../../types/bookmarks'
+import { asWebUrl, errorMessage } from './catalog'
 
-const props = defineProps<{ item?: Bookmark; initialPurpose: Purpose }>()
+const props = defineProps<{ item?: Bookmark; categories: BookmarkCategory[] }>()
 const emit = defineEmits<{ close: []; saved: [item: Bookmark, created: boolean] }>()
 
 const link = ref(props.item?.url ?? '')
 const title = ref(props.item?.title ?? '')
-const purpose = ref(props.item?.purpose ?? props.initialPurpose)
-const tags = ref(props.item?.tags.join('，') ?? '')
+const purpose = ref(props.item?.purpose ?? '')
+const tags = ref(props.item?.tags ?? [])
+const catalog = ref<BookmarkTag[]>([])
+const loadingTags = ref(true)
+const tagError = ref('')
+const newTag = ref('')
+const creatingTag = ref(false)
+const choices = computed(() => [...new Set([...catalog.value.map(({ name }) => name), ...tags.value])])
+
+async function loadTags() {
+  loadingTags.value = true
+  tagError.value = ''
+  try {
+    catalog.value = await request('listBookmarkTags', undefined)
+  } catch (problem) {
+    tagError.value = errorMessage(problem, '标签加载失败')
+  } finally {
+    loadingTags.value = false
+  }
+}
+onMounted(loadTags)
+
+function toggleTag(name: string) {
+  tags.value = tags.value.includes(name) ? tags.value.filter((tag) => tag !== name) : [...tags.value, name]
+}
+
+async function addTag() {
+  const name = newTag.value.trim()
+  if (!name || creatingTag.value) return
+  creatingTag.value = true
+  tagError.value = ''
+  try {
+    if (!choices.value.includes(name)) await request('saveBookmarkTag', { name })
+    if (!tags.value.includes(name)) tags.value = [...tags.value, name]
+    if (!catalog.value.some((tag) => tag.name === name)) catalog.value = [...catalog.value, { name, count: 0 }]
+    newTag.value = ''
+  } catch (problem) {
+    tagError.value = errorMessage(problem, '新建标签失败')
+  } finally {
+    creatingTag.value = false
+  }
+}
 const saving = ref(false)
 const error = ref('')
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || creatingTag.value) return
   error.value = ''
   const url = asWebUrl(link.value.trim())
   if (!props.item && !url) {
@@ -31,6 +70,10 @@ async function save() {
     return
   }
 
+  if (!props.categories.some((category) => category.purpose === purpose.value)) {
+    error.value = '请选择分类。'
+    return
+  }
   const itemTitle = title.value.trim()
   saving.value = true
   try {
@@ -40,12 +83,12 @@ async function save() {
         body: {
           title: itemTitle,
           purpose: purpose.value,
-          tags: [...new Set(tags.value.split(/[,，、]/).map((tag) => tag.trim()).filter(Boolean))],
+          tags: tags.value,
         },
       })
       emit('saved', updated, false)
     } else if (url) {
-      const item = await request('createBookmark', { url: url.href, title: itemTitle || undefined, purpose: purpose.value })
+      const item = await request('createBookmark', { url: url.href, title: itemTitle || undefined, purpose: purpose.value, tags: tags.value })
       emit('saved', item, true)
     }
   } catch (problem) {
@@ -85,19 +128,31 @@ async function save() {
         <ElInput id="bookmark-title" v-model="title" :disabled="saving" :aria-required="Boolean(item)" />
       </div>
       <div class="bookmark-field">
-        <label for="bookmark-purpose">用途</label>
-        <select id="bookmark-purpose" v-model="purpose" class="bookmark-field-control" :disabled="saving">
-          <option v-for="value in purposes" :key="value" :value="value">{{ purposeInfo[value].label }}</option>
+        <label for="bookmark-purpose">分类</label>
+        <select id="bookmark-purpose" v-model="purpose" class="bookmark-field-control" :disabled="saving" required>
+          <option value="" disabled>请选择分类</option>
+          <option v-for="category in categories" :key="category.purpose" :value="category.purpose">{{ category.name }}</option>
         </select>
       </div>
-      <div v-if="item" class="bookmark-field">
-        <label for="bookmark-tags">标签</label>
-        <ElInput id="bookmark-tags" v-model="tags" placeholder="用逗号分隔标签" :disabled="saving" />
-      </div>
+      <fieldset class="bookmark-field" :disabled="saving || creatingTag">
+        <legend>标签（选填）</legend>
+        <div v-if="choices.length" class="bookmark-tag-picker">
+          <button v-for="name in choices" :key="name" type="button" class="bookmark-control"
+            :aria-pressed="tags.includes(name)" @click="toggleTag(name)">{{ name }}</button>
+        </div>
+        <p v-if="loadingTags" role="status">正在加载标签…</p>
+        <div v-else-if="tagError" class="bookmark-form-error" role="alert">
+          {{ tagError }} <button type="button" class="bookmark-control" @click="loadTags">重试</button>
+        </div>
+        <div class="bookmark-tag-add">
+          <ElInput v-model="newTag" aria-label="新标签名称" placeholder="新标签名称" maxlength="80" @keydown.enter.prevent="addTag" />
+          <button type="button" class="bookmark-control" :disabled="!newTag.trim()" @click="addTag">添加标签</button>
+        </div>
+      </fieldset>
       <p v-if="error" class="bookmark-form-error" role="alert">{{ error }}</p>
       <div class="bookmark-form-actions">
         <button type="button" class="bookmark-control" :disabled="saving" @click="emit('close')">取消</button>
-        <button type="submit" class="bookmark-primary" :disabled="saving">{{ saving ? '正在保存…' : '保存收藏' }}</button>
+        <button type="submit" class="bookmark-primary" :disabled="saving || creatingTag">{{ saving ? '正在保存…' : '保存收藏' }}</button>
       </div>
     </form>
   </ElDialog>

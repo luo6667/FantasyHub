@@ -5,6 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+
 	"slices"
 	"testing"
 	"time"
@@ -90,7 +95,7 @@ type workerModel struct {
 
 func (m *workerModel) EnrichBookmark(_ context.Context, in ai.BookmarkInput) (ai.BookmarkEnrichment, error) {
 	m.bookmarkInput = in
-	return ai.BookmarkEnrichment{Summary: "A summary", Tags: []string{"RAG"}, SuggestedPurpose: model.PurposeLearn}, nil
+	return ai.BookmarkEnrichment{Tags: []string{"RAG"}, SuggestedPurpose: model.PurposeLearn}, nil
 }
 
 func (m *workerModel) ExtractCards(_ context.Context, sources []ai.StudySource) (ai.ExtractedCards, error) {
@@ -99,27 +104,12 @@ func (m *workerModel) ExtractCards(_ context.Context, sources []ai.StudySource) 
 	return ai.ExtractedCards{Cards: []ai.ExtractedCard{card, card}}, nil
 }
 
-func (m *workerModel) JudgeAnswer(ctx context.Context, input ai.ReviewInput) (ai.ReviewResult, error) {
-	return (ai.Structured{Model: workerEinoModel{}}).JudgeAnswer(ctx, input)
-}
-
 func (m *workerModel) SummarizeWeek(context.Context, any) (ai.WeeklySummary, error) {
 	m.weekCalls++
 	return ai.WeeklySummary{
 		AISummary: "Weekly summary", RepoComments: []ai.RepoComment{{Name: "example/project", AIComment: "An AI comment"}},
 		Recommendations: []ai.Recommendation{{Title: "Project", URL: "https://github.com/example/project", Reason: "Relevant"}},
 	}, nil
-}
-
-type workerVectors struct{}
-
-func (workerVectors) Embed(_ context.Context, texts []string) ([][]float32, error) {
-	vectors := make([][]float32, len(texts))
-	for i := range vectors {
-		vectors[i] = make([]float32, ai.EmbeddingDimension)
-		vectors[i][0] = 1
-	}
-	return vectors, nil
 }
 
 type workerPage struct{}
@@ -170,9 +160,8 @@ func fixtureWorkers() (service.Workers, *testingPublisher, service.JobLedger) {
 	repos := repo.NewMemory()
 	publisher := &testingPublisher{}
 	jobs := service.NewJobDispatcher(repos.JobRuns, publisher, clock)
-	knowledge := service.NewKnowledgeService(repos, jobs, nil, "bge-m3", clock)
 	worker := service.Workers{
-		Repos: repos, Jobs: jobs, Knowledge: knowledge, AI: &workerModel{}, Vectors: workerVectors{}, Events: &workerEvents{},
+		Repos: repos, Jobs: jobs, AI: &workerModel{}, Events: &workerEvents{},
 		Pages: workerPage{}, Documents: service.LocalDocumentLoader{}, Reports: workerWeeklySources{}, Mailer: &workerMail{},
 		PROwner: "owner", Now: clock,
 	}
@@ -205,7 +194,7 @@ func deliverWorkerMessages(t *testing.T, w service.Workers, ledger service.JobLe
 	t.Helper()
 	event := messages[0].EventType
 	prefetch := map[mq.EventType]int{
-		mq.BookmarkEnrich: 3, mq.KBIngest: 2, mq.ReviewExtract: 2, mq.KBReviewAnswer: 3, mq.ReportWeekly: 1, mq.ReportNotify: 1, mq.PRSync: 1,
+		mq.BookmarkEnrich: 3, mq.ReviewImport: 2, mq.ReportWeekly: 1, mq.ReportNotify: 1, mq.PRSync: 1,
 	}
 	delivery := &workerDelivery{
 		deliveries: make(chan amqp.Delivery, len(messages)), queue: "q." + string(event), expectedQos: prefetch[event],
@@ -289,7 +278,7 @@ func TestBookmarkWorkerCoalescesDuplicateDedupeKeyDuringRetryAndDeadLettersFailu
 	}) {
 		t.Fatalf("retry routes = %v", retries.routes)
 	}
-	bookmarkService := service.NewBookmarkService(w.Repos, w.Jobs, nil, w.Now)
+	bookmarkService := service.NewBookmarkService(w.Repos, w.Jobs, w.Now)
 	groups, err := bookmarkService.List(ctx, service.BookmarkQuery{})
 	if err != nil {
 		t.Fatal(err)
@@ -298,73 +287,6 @@ func TestBookmarkWorkerCoalescesDuplicateDedupeKeyDuringRetryAndDeadLettersFailu
 	if len(groups) != 1 || groups[0].EnrichStatus != model.EnrichStatusFailed || groups[0].ErrorMsg == "" ||
 		!slices.Equal(events.types, []ws.EventType{ws.BookmarkReady}) {
 		t.Fatalf("terminal failure: bookmarks %v, notifications %v", groups, events.types)
-	}
-}
-
-func TestIngestWorkerIndexesAndDispatchesCardExtractionOnce(t *testing.T) {
-	w, pub, ledger := fixtureWorkers()
-	ctx := context.Background()
-	doc := model.KBDocument{
-		Title: "Vectors", SourceType: model.SourceTypeMarkdown, Status: model.DocStatusPending,
-		EmbeddingModel: "bge-m3", ContentMarkdown: "# Vectors\n\nA vector is a sequence of values.",
-	}
-	if err := w.Repos.Documents.Create(ctx, &doc); err != nil {
-		t.Fatal(err)
-	}
-	message := testEnvelope(t, w, mq.KBIngest, "ingest", service.DocumentIngestTask{DocID: doc.ID})
-	runRegistered(t, w, ledger, message)
-	runRegistered(t, w, ledger, message)
-	if len(pub.messages) != 1 || pub.messages[0].EventType != mq.ReviewExtract {
-		t.Fatalf("jobs = %+v", pub.messages)
-	}
-	runRegistered(t, w, ledger, pub.messages[0])
-	runRegistered(t, w, ledger, pub.messages[0])
-	cards, err := w.Repos.ReviewCards.List(ctx)
-	if err != nil || len(cards) != 1 || cards[0].ChunkID == nil || cards[0].DocID != doc.ID ||
-		cards[0].MasteryState != model.MasteryStateNew || w.AI.(*workerModel).cardCalls != 1 {
-		t.Fatalf("cards = %+v, err %v", cards, err)
-	}
-	doc, err = w.Repos.Documents.Get(ctx, doc.ID)
-	if err != nil || doc.Status != model.DocStatusReady || doc.ChunkCount != 1 || doc.CardCount != 1 {
-		t.Fatalf("indexed document = %+v, err %v", doc, err)
-	}
-}
-
-func TestAnswerReviewWorkerUsesStoredTurnAndBroadcastsResult(t *testing.T) {
-	w, pub, ledger := fixtureWorkers()
-	ctx := context.Background()
-	conversation, err := w.Knowledge.CreateConversation(ctx, service.ConversationCreate{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	task := ai.ReviewTask{ConversationID: conversation.ID, MessageID: uuid.New(), QuestionMessageID: uuid.New()}
-	turn := ai.AnswerTurn{
-		User: model.KBMessage{ID: task.QuestionMessageID, ConversationID: conversation.ID, Role: model.MessageRoleUser,
-			CreatedAt: w.Now(), Content: "What is a vector?"},
-		Assistant: model.KBMessage{ID: task.MessageID, ConversationID: conversation.ID, Role: model.MessageRoleAssistant,
-			CreatedAt: w.Now(), Content: "A sequence.", ReviewStatus: model.AnswerReviewStatusPending},
-		Review: task,
-	}
-	if err := w.Knowledge.SaveTurn(ctx, turn); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Knowledge.EnqueueReview(ctx, task); err != nil {
-		t.Fatal(err)
-	}
-	if len(pub.messages) != 1 || pub.messages[0].EventType != mq.KBReviewAnswer {
-		t.Fatalf("answer review dispatch = %+v", pub.messages)
-	}
-	runRegistered(t, w, ledger, pub.messages[0])
-	runRegistered(t, w, ledger, pub.messages[0])
-	events := w.Events.(*workerEvents)
-	if len(events.types) != 1 || events.types[0] != ws.KBReviewReady {
-		t.Fatalf("answer review notifications = %+v", events.types)
-	}
-	event, ok := events.last.(ai.ReviewReady)
-	stored, err := w.Knowledge.LoadForReview(ctx, task)
-	if !ok || err != nil || event.MessageID != task.MessageID || stored.Status != model.AnswerReviewStatusReady ||
-		stored.Result == nil || stored.Result.Score != 96 {
-		t.Fatalf("stored review = %+v, event = %+v, err %v", stored, events.last, err)
 	}
 }
 
@@ -457,7 +379,7 @@ func (b subscriptionBroker) Consume(ctx context.Context, _ mq.JobStore, event mq
 	return ctx.Err()
 }
 
-func TestConsumerRunnerStartsAllSevenSubscriptions(t *testing.T) {
+func TestConsumerRunnerStartsAllSubscriptions(t *testing.T) {
 	w, _, ledger := fixtureWorkers()
 	registrations := w.Registrations()
 	if err := mq.ValidateConsumers(registrations[:len(registrations)-1]); err == nil {
@@ -469,7 +391,7 @@ func TestConsumerRunnerStartsAllSevenSubscriptions(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- mq.RunConsumers(ctx, broker, ledger, registrations, nil) }()
 	want := map[mq.EventType]bool{
-		mq.BookmarkEnrich: true, mq.KBIngest: true, mq.ReviewExtract: true, mq.KBReviewAnswer: true,
+		mq.BookmarkEnrich: true, mq.ReviewImport: true,
 		mq.ReportWeekly: true, mq.ReportNotify: true, mq.PRSync: true,
 	}
 	for len(want) > 0 {
@@ -489,40 +411,11 @@ func TestConsumerRunnerStartsAllSevenSubscriptions(t *testing.T) {
 	}
 }
 
-func TestReindexKeepsReferenceAndUsesConfiguredModel(t *testing.T) {
-	w, _, ledger := fixtureWorkers()
-	ctx := context.Background()
-	doc := model.KBDocument{SourceType: model.SourceTypeMarkdown, ContentMarkdown: "# Same\nfirst\n# Same\nsecond", EmbeddingModel: "old", Status: model.DocStatusPending}
-	if err := w.Repos.Documents.Create(ctx, &doc); err != nil {
-		t.Fatal(err)
-	}
-	ingest := func(key string) {
-		runRegistered(t, w, ledger, testEnvelope(t, w, mq.KBIngest, key, service.DocumentIngestTask{DocID: doc.ID}))
-	}
-	ingest("first")
-	rows, err := w.Repos.Chunks.ForDocument(ctx, doc.ID, nil, 0)
-	if err != nil || len(rows) != 2 || rows[1].EmbeddingModel != "bge-m3" {
-		t.Fatalf("invalid index: %v", err)
-	}
-	if err := w.Knowledge.Reindex(ctx, doc.ID); err != nil {
-		t.Fatal(err)
-	}
-	ingest("second")
-	hit, err := w.Knowledge.Chunk(ctx, rows[1].ID)
-	if err != nil || hit.Content != rows[1].Content || hit.PreviousContext != rows[0].Content {
-		t.Fatalf("lost source: %+v %v", hit, err)
-	}
-	retriever := repo.MemoryKnowledgeRetriever{Repositories: w.Repos, EmbeddingModel: "other"}
-	hits, err := retriever.VectorSearch(ctx, rows[1].Embedding.Slice(), nil, 3)
-	if err != nil || len(hits) != 0 {
-		t.Fatal("mixed embedding models")
-	}
-}
-
 func TestBookmarkWithoutTitleUsesFetchedPage(t *testing.T) {
 	w, pub, ledger := fixtureWorkers()
-	svc := service.NewBookmarkService(w.Repos, w.Jobs, nil, w.Now)
-	item, err := svc.Create(context.Background(), service.BookmarkCreate{URL: "https://example.org/page"})
+	svc := service.NewBookmarkService(w.Repos, w.Jobs, w.Now)
+	purpose := model.PurposeLearn
+	item, err := svc.Create(context.Background(), service.BookmarkCreate{URL: "https://example.org/page", Purpose: &purpose})
 	if err != nil || item.Title != "example.org" {
 		t.Fatal(item, err)
 	}
@@ -530,5 +423,42 @@ func TestBookmarkWithoutTitleUsesFetchedPage(t *testing.T) {
 	row, err := w.Repos.Bookmarks.Get(context.Background(), item.ID)
 	if err != nil || row.Title != "Page" {
 		t.Fatal(row, err)
+	}
+}
+
+func TestReviewPDFImportKeepsPageLocation(t *testing.T) {
+	ctx := context.Background()
+	w, publisher, ledger := fixtureWorkers()
+	parser := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		raw, err := io.ReadAll(req.Body)
+		if err != nil || req.URL.Path != "/parse" || req.Header.Get("Content-Type") != "application/pdf" ||
+			!strings.HasPrefix(string(raw), "%PDF-") {
+			t.Error("parser did not receive the original PDF")
+			res.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(res, `{"pages":[{"page_no":3,"markdown":"# 原子操作\n\n原子操作整体完成。"}]}`)
+	}))
+	defer parser.Close()
+	w.Documents = service.LocalDocumentLoader{ParserURL: parser.URL}
+	reviews := service.NewReviewService(w.Repos, w.Now)
+	reviews.EnableImports(service.ReviewImports{
+		Files: service.NewDiskDocuments(t.TempDir()), Jobs: w.Jobs, ParserAvailable: true,
+	})
+	source, err := reviews.Upload(ctx, "notes.pdf", strings.NewReader("%PDF-1.4\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(publisher.messages) != 1 || publisher.messages[0].EventType != mq.ReviewImport {
+		t.Fatalf("expected one review import, got %+v", publisher.messages)
+	}
+	runRegistered(t, w, ledger, publisher.messages[0])
+	cards, err := reviews.Points(ctx, source.DocID)
+	if err != nil || len(cards) != 1 || cards[0].ChunkID == nil {
+		t.Fatalf("points: %+v, %v", cards, err)
+	}
+	excerpt, err := reviews.Excerpt(ctx, *cards[0].ChunkID)
+	if err != nil || excerpt.HeadingPath != "原子操作" || excerpt.PageNo == nil || *excerpt.PageNo != 3 {
+		t.Fatalf("excerpt: %+v, %v", excerpt, err)
 	}
 }

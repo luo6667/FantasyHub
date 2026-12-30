@@ -10,14 +10,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/luo6667/fantasy-hub/server/internal/ai"
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/service"
 )
 
 func TestBookmarkCRUDPublishesAndDeduplicatesEnrichment(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	ctx := context.Background()
 	created := parseWorkspaceResponse[service.BookmarkView](t, callWorkspace(f.router, http.MethodPost, "/api/bookmarks",
 		`{"url":"https://Example.com:443/guide#intro","title":" RAG 资料 ","purpose":"reference","source":"extension","selected_text":"选中的内容"}`), 200, 0)
@@ -39,16 +38,16 @@ func TestBookmarkCRUDPublishesAndDeduplicatesEnrichment(t *testing.T) {
 	if err != nil || row.ContentSnapshot != "选中的内容" || len(row.URLHash) != 64 {
 		t.Fatalf("persisted bookmark=%+v, err=%v", row, err)
 	}
-	duplicateResponse := callWorkspace(f.router, http.MethodPost, "/api/bookmarks", `{"url":"https://example.com/guide#other"}`)
+	duplicateResponse := callWorkspace(f.router, http.MethodPost, "/api/bookmarks", `{"url":"https://example.com/guide#other","purpose":"reference"}`)
 	duplicate := parseWorkspaceResponse[service.BookmarkView](t, duplicateResponse, 200, 0)
 	if duplicate.ID != created.ID || len(f.broker.tasks()) != 1 {
 		t.Errorf("duplicate id=%s, publications=%d", duplicate.ID, len(f.broker.tasks()))
 	}
 	var fields apiResult[map[string]json.RawMessage]
-	if err := json.Unmarshal(duplicateResponse.Body.Bytes(), &fields); err != nil || len(fields.Data) != 15 {
+	if err := json.Unmarshal(duplicateResponse.Body.Bytes(), &fields); err != nil || len(fields.Data) != 14 {
 		t.Fatalf("bookmark response fields=%v, err=%v", fields.Data, err)
 	}
-	for _, field := range []string{"id", "url", "title", "domain", "purpose", "ai_suggested_purpose", "summary",
+	for _, field := range []string{"id", "url", "title", "domain", "purpose", "ai_suggested_purpose",
 		"scrape_status", "enrich_status", "tags", "badges", "source", "error_msg", "created_at", "updated_at"} {
 		if _, ok := fields.Data[field]; !ok {
 			t.Errorf("bookmark response missing %s", field)
@@ -61,40 +60,29 @@ func TestBookmarkCRUDPublishesAndDeduplicatesEnrichment(t *testing.T) {
 	if patched.Title != "新的标题" || patched.Purpose != model.PurposeTool || !slices.Equal(patched.Tags, []string{"Go", "RAG"}) {
 		t.Errorf("patch returned %+v", patched)
 	}
-	assertJSON(t, callWorkspace(f.router, http.MethodPost, path+"/re-enrich", ""),
-		`{"code":0,"data":{"status":"queued"},"msg":"ok"}`)
-	if len(f.broker.tasks()) != 1 {
-		t.Fatal("re-enrich published a duplicate active job")
+	const tagsPath = "/api/bookmarks/tags"
+	tags := parseWorkspaceResponse[[]service.BookmarkTagView](t, callWorkspace(f.router, http.MethodGet, tagsPath, ""), 200, 0)
+	if !slices.Equal(tags, []service.BookmarkTagView{{Name: "Go", Count: 1}, {Name: "RAG", Count: 1}}) {
+		t.Fatalf("tags = %+v", tags)
 	}
-	run, err := f.repos.JobRuns.Get(ctx, tasks[0].JobID)
-	if err != nil {
-		t.Fatal(err)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, tagsPath, `{"name":"编排"}`), 200, 0)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, tagsPath, `{"previous":"Go","name":"Golang"}`), 200, 0)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodDelete, tagsPath+"?name=RAG", ""), 200, 0)
+	updated, err := f.repos.Bookmarks.Get(ctx, created.ID)
+	if err != nil || !slices.Equal(updated.Tags, []string{"Golang"}) {
+		t.Fatalf("updated tags = %+v, error: %v", updated.Tags, err)
 	}
-	run.Status = model.JobStatusSucceeded
-	if err := f.repos.JobRuns.Update(ctx, run); err != nil {
-		t.Fatal(err)
-	}
-	assertJSON(t, callWorkspace(f.router, http.MethodPost, path+"/re-enrich", ""),
-		`{"code":0,"data":{"status":"queued"},"msg":"ok"}`)
-	tasks = f.broker.tasks()
-	if len(tasks) != 2 {
-		t.Fatalf("re-enrich did not publish: %+v", tasks)
-	}
-	input = service.BookmarkEnrichTask{}
-	if err := json.Unmarshal(tasks[1].Payload, &input); err != nil || input.BookmarkID != created.ID || !input.Force || input.SelectedText != "" {
-		t.Errorf("re-enrichment task payload=%s, err=%v", tasks[1].Payload, err)
-	}
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, path+"/re-enrich", ""), 404, 40401)
 	assertJSON(t, callWorkspace(f.router, http.MethodDelete, path, ""), `{"code":0,"data":null,"msg":"ok"}`)
 	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPatch, path, `{"title":"gone"}`), 404, 40401)
 }
 
 func TestBookmarkListsAndGroupsUseContractFiltersAndCounts(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	for i := range 5 {
 		row := seededBookmark(f.now.Add(-time.Duration(i)*time.Hour), model.PurposeReference, "RAG reference")
 		if i == 0 {
 			row.Tags = []string{"中文"}
-			row.Summary = "最新的 AI 摘要"
 		}
 		if i >= 3 {
 			row.EnrichStatus = model.EnrichStatusPending
@@ -108,60 +96,73 @@ func TestBookmarkListsAndGroupsUseContractFiltersAndCounts(t *testing.T) {
 		t.Errorf("per-group limit returned %+v", list)
 	}
 	filtered := parseWorkspaceResponse[[]service.BookmarkView](t, callWorkspace(f.router, http.MethodGet, "/api/bookmarks?purpose=reference&q=%E4%B8%AD%E6%96%87", ""), 200, 0)
-	if len(filtered) != 1 || filtered[0].Summary != "最新的 AI 摘要" {
+	if len(filtered) != 1 || !slices.Contains(filtered[0].Tags, "中文") {
 		t.Errorf("keyword filtering returned %+v", filtered)
 	}
 	grouped := parseWorkspaceResponse[service.BookmarkGroups](t, callWorkspace(f.router, http.MethodGet, "/api/bookmarks/groups", ""), 200, 0)
-	if grouped.Stats != (service.BookmarkStats{GroupCount: 6, Total: 6, WeekNew: 4, AISummarizedPct: 67}) ||
+	if grouped.Stats != (service.BookmarkStats{GroupCount: 6, Total: 6, WeekNew: 4}) ||
 		len(grouped.Groups) != 6 || grouped.Groups[2].Purpose != model.PurposeReference || grouped.Groups[2].Count != 5 ||
-		len(grouped.Groups[2].Items) != 3 || grouped.Groups[2].AISummary != "最新的 AI 摘要" || grouped.Groups[0].Items == nil {
+		len(grouped.Groups[2].Items) != 3 || grouped.Groups[0].Items == nil {
 		t.Errorf("bookmark groups returned %+v", grouped)
 	}
 }
 
-type digestMock func([]ai.BookmarkInput) (ai.DailyDigest, error)
-
-func (m digestMock) DigestBookmarks(_ context.Context, items []ai.BookmarkInput) (ai.DailyDigest, error) {
-	return m(items)
-}
-
-func TestBookmarkDigestUsesRecentItemsAndCachesTodaysResult(t *testing.T) {
-	calls := 0
-	f := newWorkspaceFixture(t, digestMock(func(input []ai.BookmarkInput) (ai.DailyDigest, error) {
-		calls++
-		if len(input) != 1 || input[0].Title != "本周收藏" {
-			t.Errorf("digest input=%+v", input)
-		}
-		return ai.DailyDigest{Content: "先阅读本周资料", Highlights: []string{"回顾 RAG"}}, nil
-	}))
-	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodGet, "/api/bookmarks/daily-digest", ""), 404, 40401)
-	saveRow(t, f.repos.Bookmarks, seededBookmark(f.now, model.PurposeLearn, "本周收藏"))
-	saveRow(t, f.repos.Bookmarks, seededBookmark(f.now.Add(-8*24*time.Hour), model.PurposeTool, "旧收藏"))
-	for range 2 {
-		assertJSON(t, callWorkspace(f.router, http.MethodGet, "/api/bookmarks/daily-digest", ""),
-			`{"code":0,"data":{"digest_date":"2026-12-26","content":"先阅读本周资料","highlights":["回顾 RAG"]},"msg":"ok"}`)
+func TestBookmarkCategoryLifecycle(t *testing.T) {
+	f := newWorkspaceFixture(t)
+	const groupsPath = "/api/bookmarks/groups"
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, "/api/bookmarks", `{"url":"https://example.com/no-category"}`), 400, 40001)
+	category := parseWorkspaceResponse[model.BookmarkCategory](t, callWorkspace(f.router, http.MethodPost, groupsPath,
+		`{"name":"数据库","icon":"database"}`), 200, 0)
+	categoryPath := groupsPath + "/" + string(category.Purpose)
+	parseWorkspaceResponse[model.BookmarkCategory](t, callWorkspace(f.router, http.MethodPatch, categoryPath,
+		`{"name":"后端","icon":"backend"}`), 200, 0)
+	groups := parseWorkspaceResponse[service.BookmarkGroups](t, callWorkspace(f.router, http.MethodGet, groupsPath, ""), 200, 0)
+	if len(groups.Groups) != 7 || groups.Groups[6].Purpose != category.Purpose || groups.Groups[6].Name != "后端" || groups.Groups[6].Icon != "backend" {
+		t.Fatalf("updated groups = %+v", groups.Groups)
 	}
-	if calls != 1 {
-		t.Errorf("digest generated %d times", calls)
+	order := []model.Purpose{category.Purpose, "learn", "use", "reference", "interview", "inspire", "tool"}
+	orderBody, err := json.Marshal(map[string][]model.Purpose{"order": order})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPatch, groupsPath+"/order", string(orderBody)), 200, 0)
+	ordered := parseWorkspaceResponse[service.BookmarkGroups](t, callWorkspace(f.router, http.MethodGet, groupsPath, ""), 200, 0)
+	for i, group := range ordered.Groups {
+		if group.Purpose != order[i] {
+			t.Fatalf("order at %d: %s", i, group.Purpose)
+		}
+	}
+	saved := parseWorkspaceResponse[service.BookmarkView](t, callWorkspace(f.router, http.MethodPost, "/api/bookmarks",
+		`{"url":"https://example.com/backend","purpose":"`+string(category.Purpose)+`"}`), 200, 0)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodDelete, categoryPath, ""), 400, 40001)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodDelete, categoryPath+"?target=unknown", ""), 400, 40001)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodDelete, categoryPath+"?target=learn", ""), 200, 0)
+	items := parseWorkspaceResponse[[]service.BookmarkView](t, callWorkspace(f.router, http.MethodGet, "/api/bookmarks?purpose=learn", ""), 200, 0)
+	if len(items) != 1 || items[0].ID != saved.ID || items[0].Purpose != model.PurposeLearn {
+		t.Fatalf("migrated bookmarks = %+v", items)
+	}
+	after := parseWorkspaceResponse[service.BookmarkGroups](t, callWorkspace(f.router, http.MethodGet, groupsPath, ""), 200, 0)
+	if len(after.Groups) != 6 || after.Stats.Total != 1 {
+		t.Fatalf("groups after migration = %+v", after)
 	}
 }
 
 func TestBookmarkInvalidRequestsAndPublishFailureUseEnvelope(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	for _, test := range []struct{ method, path, body string }{
 		{"GET", "/api/bookmarks?purpose=unknown", ""},
 		{"GET", "/api/bookmarks?sort=created_at", ""},
 		{"GET", "/api/bookmarks?limit_per_group=0", ""},
 		{"POST", "/api/bookmarks", `{"url":"javascript:alert(1)"}`},
 		{"POST", "/api/bookmarks", `{"url":"https://example.com:99999"}`},
-		{"POST", "/api/bookmarks", `{"url":"https://example.com","source":"unknown"}`},
+		{"POST", "/api/bookmarks", `{"url":"https://example.com","purpose":"learn","source":"unknown"}`},
 		{"POST", "/api/bookmarks", `{"url":"https://example.com"} {}`},
 		{"PATCH", "/api/bookmarks/not-a-uuid", `{"title":"test"}`},
 	} {
 		parseWorkspaceResponse[any](t, callWorkspace(f.router, test.method, test.path, test.body), 400, 40001)
 	}
 	f.broker.err = errors.New("broker offline")
-	const input = `{"url":"https://example.com/recover"}`
+	const input = `{"url":"https://example.com/recover","purpose":"learn"}`
 	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, "/api/bookmarks", input), 503, 50301)
 	rows, err := f.repos.Bookmarks.List(context.Background())
 	if err != nil || len(rows) != 1 {

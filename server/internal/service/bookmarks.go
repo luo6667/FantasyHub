@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net"
 	"net/url"
 	"slices"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/luo6667/fantasy-hub/server/internal/ai"
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
@@ -24,27 +22,16 @@ import (
 
 var ErrInvalidInput = errors.New("invalid input")
 
-var bookmarkPurposes = [...]model.Purpose{
-	model.PurposeLearn, model.PurposeUse, model.PurposeReference, model.PurposeInterview, model.PurposeInspire, model.PurposeTool,
-}
-
-type BookmarkDigester interface {
-	DigestBookmarks(context.Context, []ai.BookmarkInput) (ai.DailyDigest, error)
-}
-
 type BookmarkService struct {
-	repos    *repo.Repositories
-	mu       sync.Mutex
-	digestMu sync.Mutex
-	rows     repo.Repository[model.Bookmark]
-	digests  repo.Repository[model.BookmarkDailyDigest]
-	jobs     *JobDispatcher
-	digester BookmarkDigester
-	now      func() time.Time
+	repos *repo.Repositories
+	mu    sync.Mutex
+	rows  repo.Repository[model.Bookmark]
+	jobs  *JobDispatcher
+	now   func() time.Time
 }
 
-func NewBookmarkService(repos *repo.Repositories, jobs *JobDispatcher, digester BookmarkDigester, now func() time.Time) *BookmarkService {
-	return &BookmarkService{repos: repos, rows: repos.Bookmarks, digests: repos.BookmarkDigests, jobs: jobs, digester: digester, now: now}
+func NewBookmarkService(repos *repo.Repositories, jobs *JobDispatcher, now func() time.Time) *BookmarkService {
+	return &BookmarkService{repos: repos, rows: repos.Bookmarks, jobs: jobs, now: now}
 }
 
 type BookmarkCreate struct {
@@ -53,6 +40,7 @@ type BookmarkCreate struct {
 	Purpose      *model.Purpose        `json:"purpose"`
 	Source       *model.BookmarkSource `json:"source"`
 	SelectedText string                `json:"selected_text"`
+	Tags         []string              `json:"tags"`
 }
 
 type BookmarkPatch struct {
@@ -73,35 +61,34 @@ type BookmarkBadge struct {
 }
 
 type BookmarkView struct {
-	ID                 uuid.UUID            `json:"id"`
-	URL                string               `json:"url"`
-	Title              string               `json:"title"`
-	Domain             string               `json:"domain"`
-	Purpose            model.Purpose        `json:"purpose"`
-	AISuggestedPurpose *model.Purpose       `json:"ai_suggested_purpose"`
-	Summary            string               `json:"summary"`
-	ScrapeStatus       model.ScrapeStatus   `json:"scrape_status"`
-	EnrichStatus       model.EnrichStatus   `json:"enrich_status"`
-	Tags               []string             `json:"tags"`
-	Badges             []BookmarkBadge      `json:"badges"`
-	Source             model.BookmarkSource `json:"source"`
-	ErrorMsg           string               `json:"error_msg"`
-	CreatedAt          time.Time            `json:"created_at"`
-	UpdatedAt          time.Time            `json:"updated_at"`
+	ID                 uuid.UUID      `json:"id"`
+	URL                string         `json:"url"`
+	Title              string         `json:"title"`
+	Domain             string         `json:"domain"`
+	Purpose            model.Purpose  `json:"purpose"`
+	AISuggestedPurpose *model.Purpose `json:"ai_suggested_purpose"`
+
+	ScrapeStatus model.ScrapeStatus   `json:"scrape_status"`
+	EnrichStatus model.EnrichStatus   `json:"enrich_status"`
+	Tags         []string             `json:"tags"`
+	Badges       []BookmarkBadge      `json:"badges"`
+	Source       model.BookmarkSource `json:"source"`
+	ErrorMsg     string               `json:"error_msg"`
+	CreatedAt    time.Time            `json:"created_at"`
+	UpdatedAt    time.Time            `json:"updated_at"`
 }
 
 type BookmarkStats struct {
-	GroupCount      int `json:"group_count"`
-	Total           int `json:"total"`
-	WeekNew         int `json:"week_new"`
-	AISummarizedPct int `json:"ai_summarized_pct"`
+	GroupCount int `json:"group_count"`
+	Total      int `json:"total"`
+	WeekNew    int `json:"week_new"`
 }
 
 type BookmarkGroup struct {
-	Purpose   model.Purpose  `json:"purpose"`
-	Count     int            `json:"count"`
-	AISummary string         `json:"ai_summary"`
-	Items     []BookmarkView `json:"items"`
+	BookmarkCategoryView
+	Count int `json:"count"`
+
+	Items []BookmarkView `json:"items"`
 }
 
 type BookmarkGroups struct {
@@ -109,21 +96,19 @@ type BookmarkGroups struct {
 	Groups []BookmarkGroup `json:"groups"`
 }
 
-type BookmarkDigest struct {
-	DigestDate string   `json:"digest_date"`
-	Content    string   `json:"content"`
-	Highlights []string `json:"highlights"`
-}
-
 type BookmarkEnrichTask struct {
 	BookmarkID   uuid.UUID `json:"bookmark_id"`
 	SelectedText string    `json:"selected_text,omitempty"`
-	Force        bool      `json:"force,omitempty"`
 }
 
 func (s *BookmarkService) List(ctx context.Context, query BookmarkQuery) ([]BookmarkView, error) {
-	if query.Purpose != "" && !query.Purpose.Valid() || query.LimitPerGroup < 0 {
+	if query.LimitPerGroup < 0 {
 		return nil, fmt.Errorf("%w: invalid bookmark filter", ErrInvalidInput)
+	}
+	if query.Purpose != "" {
+		if _, err := findBookmarkCategory(ctx, s.repos, query.Purpose); err != nil {
+			return nil, err
+		}
 	}
 	rows, err := s.rows.List(ctx)
 	if err != nil {
@@ -131,13 +116,13 @@ func (s *BookmarkService) List(ctx context.Context, query BookmarkQuery) ([]Book
 	}
 	sortBookmarks(rows)
 	results := make([]BookmarkView, 0)
-	counts := make(map[model.Purpose]int, len(bookmarkPurposes))
+	counts := make(map[model.Purpose]int)
 	search := strings.TrimSpace(query.Search)
 	for _, row := range rows {
 		if query.Purpose != "" && row.Purpose != query.Purpose {
 			continue
 		}
-		if !matchesQuery(search, append([]string{bookmarkTitle(row.Title, row.Domain), row.URL, row.Summary}, row.Tags...)...) {
+		if !matchesQuery(search, append([]string{bookmarkTitle(row.Title, row.Domain), row.URL}, row.Tags...)...) {
 			continue
 		}
 		if query.LimitPerGroup > 0 && counts[row.Purpose] >= query.LimitPerGroup {
@@ -150,28 +135,30 @@ func (s *BookmarkService) List(ctx context.Context, query BookmarkQuery) ([]Book
 }
 
 func (s *BookmarkService) Groups(ctx context.Context) (BookmarkGroups, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	categories, err := bookmarkCategories(ctx, s.repos)
+	if err != nil {
+		return BookmarkGroups{}, err
+	}
 	rows, err := s.rows.List(ctx)
 	if err != nil {
 		return BookmarkGroups{}, err
 	}
 	sortBookmarks(rows)
 	out := BookmarkGroups{
-		Stats:  BookmarkStats{GroupCount: len(bookmarkPurposes), Total: len(rows)},
-		Groups: make([]BookmarkGroup, 0, len(bookmarkPurposes)),
+		Stats:  BookmarkStats{GroupCount: len(categories), Total: len(rows)},
+		Groups: make([]BookmarkGroup, 0, len(categories)),
 	}
-	index := make(map[model.Purpose]int, len(bookmarkPurposes))
-	for i, purpose := range bookmarkPurposes {
-		index[purpose] = i
-		out.Groups = append(out.Groups, BookmarkGroup{Purpose: purpose, Items: []BookmarkView{}})
+	index := make(map[model.Purpose]int, len(categories))
+	for i, category := range categories {
+		index[category.Purpose] = i
+		out.Groups = append(out.Groups, BookmarkGroup{BookmarkCategoryView: bookmarkCategoryView(category), Items: []BookmarkView{}})
 	}
 	cutoff := s.now().Add(-7 * 24 * time.Hour)
-	summarized := 0
 	for _, row := range rows {
 		if !row.CreatedAt.Before(cutoff) {
 			out.Stats.WeekNew++
-		}
-		if row.EnrichStatus == model.EnrichStatusReady {
-			summarized++
 		}
 		i, exists := index[row.Purpose]
 		if !exists {
@@ -179,29 +166,19 @@ func (s *BookmarkService) Groups(ctx context.Context) (BookmarkGroups, error) {
 		}
 		group := &out.Groups[i]
 		group.Count++
-		if group.AISummary == "" && row.EnrichStatus == model.EnrichStatusReady {
-			group.AISummary = strings.TrimSpace(row.Summary)
-		}
 		if len(group.Items) < 3 {
 			group.Items = append(group.Items, bookmarkView(row))
 		}
-	}
-	if len(rows) > 0 {
-		out.Stats.AISummarizedPct = int(math.Round(100 * float64(summarized) / float64(len(rows))))
 	}
 	return out, nil
 }
 
 func (s *BookmarkService) Create(ctx context.Context, input BookmarkCreate) (BookmarkView, error) {
-	return s.create(ctx, input, nil)
+	return s.create(ctx, input, input.Tags)
 }
 
 func (s *BookmarkService) CreateRecommendation(ctx context.Context, title, address string, purpose *model.Purpose, tags []string) (BookmarkView, error) {
 	source := model.BookmarkSourceReport
-	if purpose == nil {
-		reference := model.PurposeReference
-		purpose = &reference
-	}
 	return s.create(ctx, BookmarkCreate{URL: address, Title: title, Purpose: purpose, Source: &source}, tags)
 }
 
@@ -210,21 +187,24 @@ func (s *BookmarkService) create(ctx context.Context, input BookmarkCreate, tags
 	if err != nil {
 		return BookmarkView{}, err
 	}
-	purpose := model.PurposeLearn
-	if input.Purpose != nil {
-		purpose = *input.Purpose
+	if input.Purpose == nil {
+		return BookmarkView{}, fmt.Errorf("%w: select a bookmark category", ErrInvalidInput)
 	}
+	purpose := *input.Purpose
 	source := model.BookmarkSourceWeb
 	if input.Source != nil {
 		source = *input.Source
 	}
-	if !purpose.Valid() || !source.Valid() {
+	if !source.Valid() {
 		return BookmarkView{}, fmt.Errorf("%w: invalid bookmark purpose or source", ErrInvalidInput)
 	}
 
 	hash := bookmarkURLHash(*address)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, err := findBookmarkCategory(ctx, s.repos, purpose); err != nil {
+		return BookmarkView{}, err
+	}
 	existing, found, err := s.findURL(ctx, hash)
 	if err != nil {
 		return BookmarkView{}, err
@@ -238,9 +218,15 @@ func (s *BookmarkService) create(ctx context.Context, input BookmarkCreate, tags
 		URL: address.String(), URLHash: hash, Domain: domain, Title: strings.TrimSpace(input.Title),
 		Purpose: purpose, Source: source, ContentSnapshot: strings.TrimSpace(input.SelectedText),
 		ScrapeStatus: model.ScrapeStatusPending, EnrichStatus: model.EnrichStatusPending,
-		Tags: nonNilSlice(slices.Clone(tags)), Badges: json.RawMessage("[]"), CreatedAt: now, UpdatedAt: now,
+		Tags: normalizeTags(tags), Badges: json.RawMessage("[]"), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.rows.Create(ctx, &row); err != nil {
+	err = s.repos.Transact(ctx, func(tx *repo.Repositories) error {
+		if err := tx.Bookmarks.Create(ctx, &row); err != nil {
+			return err
+		}
+		return tx.EnsureBookmarkTags(ctx, row.Tags)
+	})
+	if err != nil {
 		if errors.Is(err, repo.ErrConflict) {
 			existing, found, lookupErr := s.findURL(ctx, hash)
 			if lookupErr != nil {
@@ -252,7 +238,7 @@ func (s *BookmarkService) create(ctx context.Context, input BookmarkCreate, tags
 		}
 		return BookmarkView{}, err
 	}
-	return bookmarkView(row), s.enqueueEnrichment(ctx, row, false)
+	return bookmarkView(row), s.enqueueEnrichment(ctx, row)
 }
 
 func (s *BookmarkService) findURL(ctx context.Context, hash string) (model.Bookmark, bool, error) {
@@ -278,13 +264,15 @@ func (s *BookmarkService) Edit(ctx context.Context, id uuid.UUID, patch Bookmark
 	if patch.Title == nil && patch.Purpose == nil && patch.Tags == nil {
 		return BookmarkView{}, fmt.Errorf("%w: bookmark patch is empty", ErrInvalidInput)
 	}
-	if patch.Purpose != nil && !patch.Purpose.Valid() {
-		return BookmarkView{}, fmt.Errorf("%w: invalid bookmark purpose", ErrInvalidInput)
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var row model.Bookmark
 	err := s.repos.Transact(ctx, func(tx *repo.Repositories) error {
+		if patch.Purpose != nil {
+			if _, err := findBookmarkCategory(ctx, tx, *patch.Purpose); err != nil {
+				return err
+			}
+		}
 		var err error
 		row, err = tx.Bookmarks.Get(ctx, id)
 		if err != nil {
@@ -297,7 +285,10 @@ func (s *BookmarkService) Edit(ctx context.Context, id uuid.UUID, patch Bookmark
 			row.Purpose = *patch.Purpose
 		}
 		if patch.Tags != nil {
-			row.Tags = slices.Clone(*patch.Tags)
+			row.Tags = normalizeTags(*patch.Tags)
+			if err := tx.EnsureBookmarkTags(ctx, row.Tags); err != nil {
+				return err
+			}
 		}
 		row.UpdatedAt = s.now()
 		return tx.Bookmarks.Update(ctx, row)
@@ -314,32 +305,10 @@ func (s *BookmarkService) Delete(ctx context.Context, id uuid.UUID) error {
 	return s.rows.Delete(ctx, id)
 }
 
-func (s *BookmarkService) ReEnrich(ctx context.Context, id uuid.UUID) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	row, err := s.rows.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	active, err := s.jobs.Active(ctx, mq.BookmarkEnrich, bookmarkDedupeKey(id))
-	if err != nil || active {
-		return err
-	}
-	row.EnrichStatus, row.ScrapeStatus, row.ErrorMsg = model.EnrichStatusPending, model.ScrapeStatusPending, ""
-	row.UpdatedAt = s.now()
-	if err := s.rows.Update(ctx, row); err != nil {
-		return err
-	}
-	return s.enqueueEnrichment(ctx, row, true)
-}
-
 func bookmarkDedupeKey(id uuid.UUID) string { return "bookmark:" + id.String() }
 
-func (s *BookmarkService) enqueueEnrichment(ctx context.Context, row model.Bookmark, force bool) error {
-	payload := BookmarkEnrichTask{BookmarkID: row.ID, Force: force}
-	if !force {
-		payload.SelectedText = row.ContentSnapshot
-	}
+func (s *BookmarkService) enqueueEnrichment(ctx context.Context, row model.Bookmark) error {
+	payload := BookmarkEnrichTask{BookmarkID: row.ID, SelectedText: row.ContentSnapshot}
 	_, err := s.jobs.Enqueue(ctx, mq.BookmarkEnrich, bookmarkDedupeKey(row.ID), payload)
 	if err == nil {
 		return nil
@@ -424,7 +393,7 @@ func bookmarkView(row model.Bookmark) BookmarkView {
 	}
 	return BookmarkView{
 		ID: row.ID, URL: row.URL, Title: bookmarkTitle(row.Title, row.Domain), Domain: row.Domain, Purpose: row.Purpose,
-		AISuggestedPurpose: row.AISuggestedPurpose, Summary: row.Summary, ScrapeStatus: row.ScrapeStatus,
+		AISuggestedPurpose: row.AISuggestedPurpose, ScrapeStatus: row.ScrapeStatus,
 		EnrichStatus: row.EnrichStatus, Tags: nonNilSlice(row.Tags), Badges: nonNilSlice(badges), Source: row.Source,
 		ErrorMsg: row.ErrorMsg, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -457,7 +426,7 @@ func (s *BookmarkService) retryBookmark(ctx context.Context, row model.Bookmark)
 		}
 	}
 	if row.EnrichStatus == model.EnrichStatusPending {
-		return bookmarkView(row), s.enqueueEnrichment(ctx, row, false)
+		return bookmarkView(row), s.enqueueEnrichment(ctx, row)
 	}
 	return bookmarkView(row), nil
 }

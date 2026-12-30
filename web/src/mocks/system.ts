@@ -3,9 +3,8 @@ import { emitMockEvent } from './events'
 import { needsPrSync, syncStatus } from './jobs'
 import { enqueuePrSync } from './prs'
 import { enqueueReport, hasCurrentReport } from './reports'
-import { dueReviewCount } from './reviews'
+import { documents, dueReviewCount } from './reviews'
 import { bookmarks } from './seed-bookmarks'
-import { documents } from './seed-knowledge'
 import { prs } from './seed-prs'
 import { matches } from './utils'
 
@@ -32,7 +31,7 @@ export const systemHandlers = {
       bookmarks: bookmarks.filter((item) => matches(q, item.title, item.url, ...item.tags)).slice(0, 8)
         .map(({ id, title, url }) => ({ id, title, url })),
       documents: documents.filter((item) => matches(q, item.title)).slice(0, 8)
-        .map(({ id, title, source_type }) => ({ id, title, source_type })),
+        .map(({ doc_id, title, source_type }) => ({ id: doc_id, title, source_type })),
       prs: prs.filter((item) => matches(q, item.title, item.repo_full_name, item.author, String(item.pr_number), '#' + item.pr_number)).slice(0, 8)
         .map(({ id, title, repo_full_name, url }) => ({ id, title, repo_full_name, url })),
     }

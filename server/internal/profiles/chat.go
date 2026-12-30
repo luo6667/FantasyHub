@@ -15,6 +15,7 @@ import (
 	openai "github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
+	"github.com/luo6667/fantasy-hub/server/internal/ai"
 )
 
 var errChat = errors.New("模型请求失败，请检查 API 地址、密钥、模型权限与网络")
@@ -100,22 +101,48 @@ func (m *Manager) client(ctx context.Context, p Profile) (model.BaseChatModel, e
 	}
 	return c, nil
 }
+
+// liveClient reuses a client only for the same activated secret, endpoint and model.
+// Call with m.mu held. A failed Keychain read is never cached.
+func (m *Manager) liveClient(ctx context.Context, p Profile) (model.BaseChatModel, error) {
+	if m.activeClient != nil && p.ID == m.activeProfile.ID && p.Secret == m.activeProfile.Secret &&
+		p.URL == m.activeProfile.URL && p.Model == m.activeProfile.Model {
+		return m.activeClient, nil
+	}
+	return m.client(ctx, p)
+}
+
+// ActiveModelName reads configuration metadata without opening the Keychain.
+func (m *Manager) ActiveModelName(ctx context.Context) string {
+	var name string
+	if err := m.db.QueryRowContext(ctx, "SELECT live_model FROM fh_chat_profiles WHERE live_version IS NOT NULL").Scan(&name); err != nil {
+		return ""
+	}
+	return name
+}
+
 func (m *Manager) current(ctx context.Context) (string, model.BaseChatModel, error) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var p Profile
 	err := m.db.QueryRowContext(ctx, "SELECT id,live_endpoint,live_model,live_secret FROM fh_chat_profiles WHERE live_version IS NOT NULL").Scan(&p.ID, &p.URL, &p.Model, &p.Secret)
 	if err == sql.ErrNoRows {
+		m.activeProfile, m.activeClient = Profile{}, nil
 		if m.fallback != nil {
 			return "", m.fallback, nil
 		}
-		return "", nil, errors.New("请先在模型配置中启用聊天模型")
+		return "", nil, &ai.ModelCallError{Kind: "not_configured", Message: "请先在模型配置中启用聊天模型。"}
 	}
 	if err != nil {
 		return "", nil, errStore
 	}
-	c, e := m.client(ctx, p)
-	return p.ID, c, e
+	c, err := m.liveClient(ctx, p)
+	if err != nil {
+		m.activeProfile, m.activeClient = Profile{}, nil
+		return "", nil, err
+	}
+	m.activeProfile, m.activeClient = p, c
+	return p.ID, c, nil
 }
 
 // A missing final frame leaves the call marked as unknown, never as zero tokens.
@@ -158,7 +185,7 @@ func (m *Manager) Generate(ctx context.Context, input []*schema.Message, opts ..
 	msg, e := c.Generate(ctx, input, opts...)
 	record(msg)
 	if e != nil {
-		return nil, errChat
+		return nil, ai.SafeModelCallError(e)
 	}
 	return msg, nil
 }
@@ -170,7 +197,7 @@ func (m *Manager) Stream(ctx context.Context, input []*schema.Message, opts ...m
 	record := m.begin(id)
 	src, e := c.Stream(ctx, input, opts...)
 	if e != nil {
-		return nil, errChat
+		return nil, ai.SafeModelCallError(e)
 	}
 	r, w := schema.Pipe[*schema.Message](4)
 	go func() {
@@ -182,7 +209,7 @@ func (m *Manager) Stream(ctx context.Context, input []*schema.Message, opts ...m
 				return
 			}
 			if err != nil {
-				w.Send(nil, errChat)
+				w.Send(nil, ai.SafeModelCallError(err))
 				return
 			}
 			record(msg)

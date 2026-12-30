@@ -14,10 +14,6 @@ func TestCheckConfigValidatesWithoutConnecting(t *testing.T) {
 		RabbitMQURL: "amqp://user:example@not-present.invalid:5672/",
 		AI: config.AI{
 			Chat: config.AIModel{Endpoint: config.Endpoint{BaseURL: "https://not-present.invalid"}, Model: "chat"},
-			Embedding: config.Embedding{
-				AIModel:   config.AIModel{Endpoint: config.Endpoint{BaseURL: "http://not-present.invalid"}, Model: "bge-m3"},
-				Dimension: 1024,
-			},
 		},
 	}
 	if err := cfg.Check(); err != nil {

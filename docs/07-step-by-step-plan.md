@@ -34,12 +34,12 @@
   1. `CloudWeGo Eino` 客户端封装（BYOK OpenAI 兼容 Chat + Ollama `bge-m3` 1024 维 Embedding + 可选 Rerank）
   2. Markdown 标题感知切分器（保留 `heading_path` / `page_no` / overlap）
   3. RAG 问答编排图（输出 `citations` → `delta` 流 → `done`）
-  4. 4 类 Structured Output（收藏富化、今日整理、复习卡片抽取、周报摘要点评与推荐）+ 异步 LLM-as-a-Judge 评审
+  4. 3 类 Structured Output（收藏富化、复习卡片抽取、周报摘要点评与推荐）+ 异步 LLM-as-a-Judge 评审
   5. 网页抓取器（超时/反爬自动降级不阻塞）、GitHub API 客户端（Token + ETag）、SMTP 邮件器
 - **验收**：切分器与 Prompt/JSON 解析单测通过；抓取失败正确降级为 `degraded` 且保留 URL/标题。
 
 ### B6 · 系统接口 + WebSocket Hub + 收藏 API
-- **目标**：实现 `GET /api/system/sync-status`、`POST /api/system/catch-up`、`GET /api/system/search`、`GET /api/ws`（WebSocket Hub + 广播方法）、以及 **收藏页全部 API**（含 6 分组、搜索、新增投递 MQ、编辑、删除、re-enrich、AI 今日整理）。
+- **目标**：实现 `GET /api/system/sync-status`、`POST /api/system/catch-up`、`GET /api/system/search`、`GET /api/ws`（WebSocket Hub + 广播方法）、以及 **收藏页全部 API**（含分类管理、搜索、新增投递 MQ、编辑、删除、标签管理）。
 - **验收**：用 Mock Repo/MQ 跑通 handler 集成测试，字段与 `docs/05-api-contract.md` 100% 一致。
 
 ### B7 · 知识库 API + SSE 流式问答 + 异步评审
@@ -63,7 +63,7 @@
 - **验收**：所有 API 方法有严格 TS 类型；`vue-tsc --noEmit` 0 报错。
 
 ### F3 · 页面一：收藏页（`views/bookmarks`）
-- **目标**：还原定稿图：顶部统计指标、用途筛选胶囊（全部/想学/想用/参考/面试/灵感/工具）、搜索与最近更新排序、“AI 今日整理”横幅、**六大用途分组卡片**（含每组 AI 摘要）、粘贴链接新增收藏弹窗、编辑/删除/重新生成摘要交互。
+- **目标**：还原定稿图：顶部统计指标、用途筛选胶囊（全部/想学/想用/参考/面试/灵感/工具）、搜索与最近更新排序、**可编辑分类卡片**、粘贴链接新增收藏弹窗、编辑、删除与标签管理。
 - **验收**：新增一条链接立刻出现在对应用途卡片，支持按用途和关键词实时筛选，无“未读/已读”多余功能。
 
 ### F4 · 页面二：知识库页（`views/knowledge`）

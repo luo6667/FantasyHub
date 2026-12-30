@@ -49,8 +49,8 @@ func TestDeclareTopologyBuildsDelayedRoutesAndDLQ(t *testing.T) {
 	if err := mq.DeclareTopology(broker); err != nil {
 		t.Fatal(err)
 	}
-	if len(broker.exchanges) != 3 || len(broker.queues) != 26 || len(broker.bindings) != 26 {
-		t.Fatalf("exchanges/queues/bindings = %d/%d/%d, want 3/26/26", len(broker.exchanges), len(broker.queues), len(broker.bindings))
+	if len(broker.exchanges) != 3 || len(broker.queues) != 19 || len(broker.bindings) != 19 {
+		t.Fatalf("exchanges/queues/bindings = %d/%d/%d, want 3/19/19", len(broker.exchanges), len(broker.queues), len(broker.bindings))
 	}
 	for _, name := range []string{"fh.tasks", "fh.retry", "fh.dlx"} {
 		found := false
@@ -73,13 +73,11 @@ func TestDeclareTopologyBuildsDelayedRoutesAndDLQ(t *testing.T) {
 	}
 
 	delays := map[string][]int32{
-		"bookmark.enrich":  {15000, 60000, 180000},
-		"kb.ingest":        {30000, 120000, 300000},
-		"review.extract":   {30000, 120000},
-		"kb.review_answer": {10000, 30000},
-		"report.weekly":    {60000, 300000},
-		"report.notify":    {60000, 180000, 600000},
-		"pr.sync":          {30000, 120000},
+		"bookmark.enrich": {15000, 60000, 180000},
+		"review.import":   {30000, 120000},
+		"report.weekly":   {60000, 300000},
+		"report.notify":   {60000, 180000, 600000},
+		"pr.sync":         {30000, 120000},
 	}
 	for event, retries := range delays {
 		main := "q." + event

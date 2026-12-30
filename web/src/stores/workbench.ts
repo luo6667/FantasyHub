@@ -9,7 +9,7 @@ export interface WorkbenchAlert {
   key: string
   title: string
   detail?: string
-  page: 'bookmarks' | 'knowledge' | 'reports' | 'prs' | 'reviews'
+  page: 'bookmarks' | 'reports' | 'prs' | 'reviews'
   query?: Record<string, string>
   tone: 'info' | 'success' | 'warning'
   unread: boolean
@@ -138,20 +138,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
           title: event.data.status === 'ready' ? '收藏整理完成' : '收藏整理失败',
           page: 'bookmarks', query: { focus: event.data.bookmark_id },
           tone: event.data.status === 'ready' ? 'success' : 'warning',
-        })
-        break
-      case 'kb.doc.status':
-        if (event.data.status === 'ready' || event.data.status === 'failed') addAlert({
-          key: event.type + event.data.doc_id + event.ts,
-          title: event.data.status === 'ready' ? '知识库文档已索引' : '知识库文档索引失败',
-          page: 'knowledge', query: { focus: event.data.doc_id },
-          tone: event.data.status === 'ready' ? 'success' : 'warning',
-        })
-        break
-      case 'kb.review.ready':
-        addAlert({
-          key: event.type + event.data.message_id + event.ts, title: '回答评审已完成',
-          page: 'knowledge', query: { conversation: event.data.conversation_id, message: event.data.message_id }, tone: 'success',
         })
         break
       case 'report.ready':

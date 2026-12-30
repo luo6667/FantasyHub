@@ -1,4 +1,14 @@
-import type { DocStatus, SourceType } from './knowledge'
+export type ReviewCategory = 'frontend' | 'backend' | 'database' | 'ai_agent' | 'engineering' | 'other'
+export type ReviewOrder = 'normal' | 'random'
+
+export type SourceType = 'markdown' | 'pdf'
+export type DocStatus = 'pending' | 'parsing' | 'ready' | 'failed'
+
+export interface ReviewExcerpt {
+  content: string
+  heading_path: string
+  page_no: number | null
+}
 
 export type ReviewRating = 'forgot' | 'vague' | 'remembered'
 export type MasteryState = 'new' | 'learning' | 'fading' | 'mastered'
@@ -7,11 +17,15 @@ export type ReviewFilter = 'all' | 'due' | 'learning' | 'mastered'
 export interface ReviewSource {
   doc_id: string
   title: string
+  categories: ReviewCategory[]
   source_type: SourceType
   status: DocStatus
+  error_msg: string
   file_size_bytes: number
   card_count: number
   due_count: number
+  learning_count: number
+  mastered_count: number
 }
 
 export interface ReviewQueueQuery {
@@ -39,7 +53,7 @@ export interface ReviewCard extends ReviewSchedule {
   last_reviewed_at: string | null
 }
 
-export type EditReviewCard = Partial<Pick<ReviewCard, 'question' | 'answer'>> & {
+export type EditReviewCard = Partial<Pick<ReviewCard, 'question' | 'answer' | 'tags'>> & {
   mastery_state?: 'mastered'
 }
 

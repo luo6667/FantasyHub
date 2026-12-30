@@ -31,12 +31,15 @@ func NewWorkspaceRouter(allowedOrigins []string, bookmarks *service.BookmarkServ
 }
 
 func writeServiceError(c *gin.Context, err error) {
+	var failure *ai.ModelCallError
 	switch {
 	case errors.Is(err, service.ErrInvalidInput):
 		msg := strings.TrimPrefix(err.Error(), service.ErrInvalidInput.Error()+": ")
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParameter, msg)
 	case errors.Is(err, repo.ErrNotFound):
 		response.Error(c, http.StatusNotFound, response.CodeNotFound, "not found")
+	case errors.As(err, &failure):
+		response.Error(c, http.StatusServiceUnavailable, response.CodeUpstream, failure.Message)
 	case errors.Is(err, ai.ErrUpstream), errors.Is(err, service.ErrJobPublish):
 		response.Error(c, http.StatusServiceUnavailable, response.CodeUpstream, "upstream service unavailable")
 	default:
@@ -69,4 +72,12 @@ func requestJSON[T any](c *gin.Context) (*T, bool) {
 		return nil, false
 	}
 	return value, true
+}
+
+func serviceResponse(c *gin.Context, out any, err error) {
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, out)
 }

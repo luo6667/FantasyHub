@@ -49,18 +49,38 @@ func postgresRepositories(db *gorm.DB, inTransaction bool) *Repositories {
 				return work(postgresRepositories(tx, true))
 			})
 		},
-		Bookmarks:       postgresRows[model.Bookmark]{db, inTransaction},
-		BookmarkDigests: postgresRows[model.BookmarkDailyDigest]{db, inTransaction},
-		Documents:       postgresRows[model.KBDocument]{db, inTransaction},
-		RSSFeeds:        postgresRows[model.KBRSSFeed]{db, inTransaction},
-		Chunks:          postgresChunks{postgresRows[model.KBChunk]{db, inTransaction}},
-		Conversations:   postgresRows[model.KBConversation]{db, inTransaction},
-		Messages:        postgresRows[model.KBMessage]{db, inTransaction},
-		Reports:         postgresRows[model.WeeklyReport]{db, inTransaction},
-		PullRequests:    postgresRows[model.GitHubPR]{db, inTransaction},
-		ReviewCards:     postgresRows[model.ReviewCard]{db, inTransaction},
-		ReviewLogs:      postgresRows[model.ReviewLog]{db, inTransaction},
-		JobRuns:         postgresRows[model.JobRun]{db, inTransaction},
+		Bookmarks:          postgresRows[model.Bookmark]{db, inTransaction},
+		BookmarkCategories: postgresRows[model.BookmarkCategory]{db, inTransaction},
+		BookmarkTags:       postgresRows[model.BookmarkTag]{db, inTransaction},
+		EnsureBookmarkTags: func(ctx context.Context, names []string) error {
+			if len(names) == 0 {
+				return nil
+			}
+			rows := make([]model.BookmarkTag, 0, len(names))
+			for _, name := range names {
+				rows = append(rows, model.BookmarkTag{Name: name})
+			}
+			return translateDBError(db.WithContext(ctx).Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "name"}}, DoNothing: true,
+			}).Create(&rows).Error)
+		},
+		Documents: postgresRows[model.ReviewDocument]{db, inTransaction},
+		DeleteReviewDocument: func(ctx context.Context, id uuid.UUID) (model.ReviewDocument, error) {
+			var document model.ReviewDocument
+			result := db.WithContext(ctx).Clauses(clause.Returning{Columns: []clause.Column{{Name: "file_path"}}}).
+				Where("id = ?", id).Delete(&document)
+			return document, changedRow(result)
+		},
+		Chunks:       postgresChunks{postgresRows[model.ReviewChunk]{db, inTransaction}},
+		Reports:      postgresRows[model.WeeklyReport]{db, inTransaction},
+		PullRequests: postgresRows[model.GitHubPR]{db, inTransaction},
+		ReviewSummaryPage: func(ctx context.Context, text string, desc bool, page, size int) (ReviewSummaryPage, error) {
+			return queryReviewSummary(db, ctx, text, desc, page, size)
+		},
+		ReviewCards:      postgresRows[model.ReviewCard]{db, inTransaction},
+		DeleteReviewCard: (postgresRows[model.ReviewCard]{db, inTransaction}).Delete,
+		ReviewLogs:       postgresRows[model.ReviewLog]{db, inTransaction},
+		JobRuns:          postgresRows[model.JobRun]{db, inTransaction},
 	}
 }
 
@@ -122,10 +142,12 @@ func translateDBError(err error) error {
 	}
 }
 
-type postgresChunks struct{ postgresRows[model.KBChunk] }
+type postgresChunks struct {
+	postgresRows[model.ReviewChunk]
+}
 
-func (r postgresChunks) ForDocument(ctx context.Context, id uuid.UUID, index *int, limit int) ([]model.KBChunk, error) {
-	var rows []model.KBChunk
+func (r postgresChunks) ForDocument(ctx context.Context, id uuid.UUID, index *int, limit int) ([]model.ReviewChunk, error) {
+	var rows []model.ReviewChunk
 	q := r.db.WithContext(ctx).Select("id,doc_id,chunk_index,heading_path,page_no,content").Where("doc_id = ?", id).Order("chunk_index ASC")
 	if index != nil {
 		q = q.Where("chunk_index BETWEEN ? AND ?", *index-1, *index+1)

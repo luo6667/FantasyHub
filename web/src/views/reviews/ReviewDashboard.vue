@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Plus, History, Star } from '@lucide/vue'
+import { ArrowRight, Plus, History } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useChartColors } from '../../composables/useChartColors'
 import type { ReviewStats } from '../../types/reviews'
@@ -8,7 +8,7 @@ import { masteryInfo, masteryStates } from './presentation'
 import ReviewRecords from './ReviewRecords.vue'
 
 const props = defineProps<{ stats: ReviewStats }>()
-defineEmits<{ records: [] }>()
+defineEmits<{ records: []; summary: [] }>()
 const colors = useChartColors()
 const details = ref(false)
 const curve = computed(() => [...props.stats.forgetting_curve].sort((a, b) => a.day - b.day))
@@ -18,9 +18,6 @@ const total = computed(() => masteryStates.reduce((sum, key) => sum + counts.val
 const percent = computed(() => total.value ? Math.round(100 * counts.value.mastered / total.value) : 0)
 const mastery = computed(() => masteryOption(counts.value, colors.value))
 const masteryLabel = computed(() => '记忆掌握分布，' + masteryStates.map((key) => masteryInfo[key].label + ' ' + counts.value[key] + ' 张').join('，'))
-const reviewed = computed(() => props.stats.today_progress.reviewed_count)
-const due = computed(() => props.stats.today_progress.due_count)
-const todaysTotal = computed(() => reviewed.value + due.value)
 </script>
 
 <template>
@@ -43,7 +40,7 @@ const todaysTotal = computed(() => reviewed.value + due.value)
 
     <section class="rv-panel rv-mastery" aria-labelledby="rv-mastery-title">
       <header class="rv-panel-header">
-        <div><h2 id="rv-mastery-title">记忆掌握分布</h2><p>共 {{ total }} 张知识库卡片</p></div>
+        <div><h2 id="rv-mastery-title">记忆掌握分布</h2><p>共 {{ total }} 张复习卡片</p></div>
       </header>
       <div class="rv-mastery-content">
         <div class="rv-mastery-ring">
@@ -62,19 +59,14 @@ const todaysTotal = computed(() => reviewed.value + due.value)
     <section class="rv-panel rv-history" aria-labelledby="rv-history-title">
       <header class="rv-panel-header">
         <div><h2 id="rv-history-title"><History :size="18" aria-hidden="true" /> 最近复习记录</h2></div>
-        <button v-if="stats.recent_reviews.length > 3" type="button" class="rv-link" @click="$emit('records')">
-          全部 <ArrowRight :size="14" aria-hidden="true" />
-        </button>
+        <div class="rv-point-actions">
+          <button type="button" class="rv-link" @click="$emit('summary')">复习汇总</button>
+          <button v-if="stats.recent_reviews.length > 3" type="button" class="rv-link" @click="$emit('records')">
+            全部 <ArrowRight :size="14" aria-hidden="true" />
+          </button>
+        </div>
       </header>
       <ReviewRecords :records="stats.recent_reviews.slice(0, 3)" />
-    </section>
-
-    <section class="rv-panel rv-today" aria-labelledby="rv-today-title">
-      <div>
-        <h2 id="rv-today-title"><Star :size="17" aria-hidden="true" /> 今日进度</h2>
-        <p>已复习 <strong>{{ reviewed }}</strong> 次 · 待复习 <strong>{{ due }}</strong> 张</p>
-      </div>
-      <progress v-if="todaysTotal" :value="reviewed" :max="todaysTotal" aria-label="今日复习完成进度"></progress>
     </section>
   </aside>
 </template>

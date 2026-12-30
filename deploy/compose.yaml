@@ -1,8 +1,14 @@
 name: fantasyhub
 
 services:
+  parser:
+    build: ../parser
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PARSER_PORT:-8001}:8001"
+
   postgres:
-    image: docker.io/pgvector/pgvector:pg16
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:16}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-fantasy}

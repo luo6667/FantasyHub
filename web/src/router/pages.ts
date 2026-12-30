@@ -1,4 +1,4 @@
-import { BookOpen, Bookmark, GitPullRequest, GraduationCap, Sparkles } from '@lucide/vue'
+import { Bookmark, GitPullRequest, GraduationCap, Sparkles } from '@lucide/vue'
 
 export const pages = [
   {
@@ -8,14 +8,6 @@ export const pages = [
     title: '我的收藏夹',
     description: '按用途整理你收藏的项目、资讯与工具。',
     icon: Bookmark,
-  },
-  {
-    name: 'knowledge',
-    path: '/knowledge',
-    label: '知识库',
-    title: '知识库',
-    description: '导入文档，向你的知识库提问并追溯引用来源。',
-    icon: BookOpen,
   },
   {
     name: 'reports',

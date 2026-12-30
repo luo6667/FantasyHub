@@ -33,11 +33,11 @@ func (c Config) Check() error {
 		problems = append(problems, errors.New("RABBITMQ_URL must be an AMQP(S) URL"))
 	}
 	for _, endpoint := range []struct{ name, address string }{
-		{"AI_CHAT_BASE_URL", c.AI.Chat.BaseURL}, {"AI_EMBED_BASE_URL", c.AI.Embedding.BaseURL},
-		{"AI_RERANK_BASE_URL", c.AI.Rerank.BaseURL}, {"PARSER_SERVICE_URL", c.ParserServiceURL},
+		{"AI_CHAT_BASE_URL", c.AI.Chat.BaseURL},
+		{"PARSER_SERVICE_URL", c.ParserServiceURL},
 		{"JINA_READER_BASE_URL", c.JinaReader.BaseURL},
 	} {
-		if endpoint.address == "" && endpoint.name != "AI_CHAT_BASE_URL" && endpoint.name != "AI_EMBED_BASE_URL" {
+		if endpoint.address == "" && endpoint.name != "AI_CHAT_BASE_URL" {
 			continue
 		}
 		parsed, err := url.Parse(endpoint.address)
@@ -46,8 +46,7 @@ func (c Config) Check() error {
 			problems = append(problems, fmt.Errorf("%s must be an HTTP(S) endpoint", endpoint.name))
 		}
 	}
-	if strings.TrimSpace(c.AI.Chat.Model) == "" || strings.TrimSpace(c.AI.Embedding.Model) == "" ||
-		c.AI.Rerank.BaseURL != "" && strings.TrimSpace(c.AI.Rerank.Model) == "" {
+	if strings.TrimSpace(c.AI.Chat.Model) == "" {
 		problems = append(problems, errors.New("enabled AI endpoints require model names"))
 	}
 	if c.GitHub.Username != "" && !githubLogin.MatchString(c.GitHub.Username) {

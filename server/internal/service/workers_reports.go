@@ -26,6 +26,10 @@ type ReportSource interface {
 	LoadWeek(context.Context, time.Time, time.Time) (ReportInputs, error)
 }
 
+type FeedFetcher interface {
+	FetchFeed(context.Context, string, string, string) (scraper.Feed, error)
+}
+
 type WeeklySources struct {
 	Trending interface {
 		WeeklyTrending(context.Context) ([]scraper.TrendingProject, error)

@@ -2,23 +2,41 @@
 BEGIN;
 
 -- 扩展
-CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ============================================================
 -- 1. 收藏模块（Bookmarks）
 -- ============================================================
+CREATE TABLE bookmark_tags (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE bookmark_categories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    purpose TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    position INTEGER NOT NULL
+);
+
+INSERT INTO bookmark_categories (purpose, name, icon, position) VALUES
+    ('learn', '想学', 'book', 0),
+    ('use', '想用', 'rocket', 1),
+    ('reference', '参考', 'bookmark', 2),
+    ('interview', '面试', 'briefcase', 3),
+    ('inspire', '灵感', 'lightbulb', 4),
+    ('tool', '工具', 'wrench', 5);
+
 CREATE TABLE bookmarks (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     url             TEXT NOT NULL,
     url_hash        CHAR(64) NOT NULL UNIQUE,           -- SHA256(normalized_url) 去重
     title           TEXT NOT NULL DEFAULT '',
     domain          TEXT NOT NULL DEFAULT '',
-    purpose         VARCHAR(20) NOT NULL DEFAULT 'learn'
-                    CHECK (purpose IN ('learn','use','reference','interview','inspire','tool')),
+    purpose         TEXT NOT NULL REFERENCES bookmark_categories (purpose),
     ai_suggested_purpose VARCHAR(20),                   -- AI 建议用途
-    summary         TEXT NOT NULL DEFAULT '',           -- AI 摘要
     content_snapshot TEXT NOT NULL DEFAULT '',          -- 抓到的正文快照（降级可为空）
     scrape_status   VARCHAR(20) NOT NULL DEFAULT 'pending'
                     CHECK (scrape_status IN ('pending','success','degraded','failed')),
@@ -36,105 +54,6 @@ CREATE TABLE bookmarks (
 CREATE INDEX idx_bookmarks_purpose_updated ON bookmarks (purpose, updated_at DESC);
 CREATE INDEX idx_bookmarks_title_trgm ON bookmarks USING gin (title gin_trgm_ops);
 CREATE INDEX idx_bookmarks_tags_gin ON bookmarks USING gin (tags);
-
-CREATE TABLE bookmark_daily_digests (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    digest_date     DATE NOT NULL UNIQUE,
-    content         TEXT NOT NULL,                      -- AI 今日整理横幅正文（基于近 7 天）
-    highlights      JSONB NOT NULL DEFAULT '[]'::jsonb, -- 结构化建议列表
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- ============================================================
--- 2. 知识库与 RAG 模块（Knowledge Base）
--- ============================================================
-CREATE TABLE kb_documents (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title           TEXT NOT NULL,
-    source_type     VARCHAR(20) NOT NULL
-                    CHECK (source_type IN ('markdown','pdf','rss','web')),
-    source_url      TEXT NOT NULL DEFAULT '',           -- 原始链接（RSS/网页来源）
-    file_path       TEXT NOT NULL DEFAULT '',           -- 本地上传文件存储路径
-    file_size_bytes BIGINT NOT NULL DEFAULT 0,
-    content_markdown TEXT NOT NULL DEFAULT '',          -- 正文快照（统一转 Markdown）
-    status          VARCHAR(20) NOT NULL DEFAULT 'pending'
-                    CHECK (status IN ('pending','parsing','embedding','ready','failed')),
-    embedding_model VARCHAR(64) NOT NULL DEFAULT 'bge-m3',
-    embedding_dim   INT NOT NULL DEFAULT 1024,
-    chunk_count     INT NOT NULL DEFAULT 0,
-    card_count      INT NOT NULL DEFAULT 0,             -- 抽取出的复习卡片数量
-    error_msg       TEXT NOT NULL DEFAULT '',
-    last_synced_at  TIMESTAMPTZ,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_kb_docs_status ON kb_documents (status, updated_at DESC);
-CREATE INDEX idx_kb_docs_source_type ON kb_documents (source_type);
-
--- RSS 订阅源
-CREATE TABLE kb_rss_feeds (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title           TEXT NOT NULL,
-    feed_url        TEXT NOT NULL UNIQUE,
-    site_url        TEXT NOT NULL DEFAULT '',
-    etag            TEXT NOT NULL DEFAULT '',
-    last_modified   TEXT NOT NULL DEFAULT '',
-    item_count      INT NOT NULL DEFAULT 0,
-    status          VARCHAR(20) NOT NULL DEFAULT 'active', -- active | error | paused
-    last_fetched_at TIMESTAMPTZ,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- 文档切片 + 向量索引（删文档时级联清理）
-CREATE TABLE kb_chunks (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    doc_id          UUID NOT NULL REFERENCES kb_documents(id) ON DELETE CASCADE,
-    chunk_index     INT NOT NULL,
-    heading_path    TEXT NOT NULL DEFAULT '',           -- 如 "第 3.2 节 > 检索质量"
-    page_no         INT,                                -- PDF 页码（可选）
-    content         TEXT NOT NULL,                      -- 切片原文
-    token_count     INT NOT NULL DEFAULT 0,
-    embedding_model VARCHAR(64) NOT NULL DEFAULT 'bge-m3',
-    embedding       vector(1024) NOT NULL,
-    metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_kb_chunks_doc_id ON kb_chunks (doc_id);
-CREATE INDEX idx_kb_chunks_embedding_hnsw
-    ON kb_chunks USING hnsw (embedding vector_cosine_ops)
-    WITH (m = 16, ef_construction = 64);
-CREATE INDEX idx_kb_chunks_content_trgm ON kb_chunks USING gin (content gin_trgm_ops);
-
--- 问答会话
-CREATE TABLE kb_conversations (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title           TEXT NOT NULL DEFAULT '新对话',
-    selected_doc_ids JSONB NOT NULL DEFAULT '[]'::jsonb, -- 限定检索范围，空数组表示全部
-    model_name      VARCHAR(64) NOT NULL DEFAULT '',
-    share_token     VARCHAR(64) UNIQUE,                  -- 分享短链 token（按需生成）
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- 问答消息（含引用与异步评审卡片）
-CREATE TABLE kb_messages (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    conversation_id UUID NOT NULL REFERENCES kb_conversations(id) ON DELETE CASCADE,
-    role            VARCHAR(16) NOT NULL CHECK (role IN ('user','assistant')),
-    content         TEXT NOT NULL,
-    citations       JSONB NOT NULL DEFAULT '[]'::jsonb,  -- [{num:1, chunk_id, doc_id, doc_title, heading_path, page_no, snippet, score}]
-    review_status   VARCHAR(20) NOT NULL DEFAULT 'none'  -- none | pending | ready | approved | needs_edit | failed
-                    CHECK (review_status IN ('none','pending','ready','approved','needs_edit','failed')),
-    review_result   JSONB NOT NULL DEFAULT '{}'::jsonb,  -- {score, citation_total, citation_verified, consistency, warnings:[], items:[]}
-    latency_ms      INT NOT NULL DEFAULT 0,
-    is_saved_note   BOOLEAN NOT NULL DEFAULT false,
-    feedback        VARCHAR(16) NOT NULL DEFAULT '',     -- '' | up | down
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_kb_messages_conv_time ON kb_messages (conversation_id, created_at ASC);
 
 -- ============================================================
 -- 3. 热点周报模块（Weekly Hotspot Reports）
@@ -196,10 +115,33 @@ CREATE INDEX idx_github_prs_feedback ON github_prs (has_new_feedback, github_upd
 -- ============================================================
 -- 5. 复习卡片模块（Spaced Repetition）
 -- ============================================================
+CREATE TABLE review_documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title TEXT NOT NULL,
+    categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+    source_type TEXT NOT NULL CHECK (source_type IN ('markdown','pdf')),
+    file_path TEXT NOT NULL,
+    file_size_bytes BIGINT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending','parsing','ready','failed')),
+    error_msg TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE review_chunks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    doc_id UUID NOT NULL REFERENCES review_documents(id) ON DELETE CASCADE,
+    chunk_index INT NOT NULL,
+    heading_path TEXT NOT NULL DEFAULT '',
+    page_no INT,
+    content TEXT NOT NULL,
+    UNIQUE (doc_id, chunk_index)
+);
+
 CREATE TABLE review_cards (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    doc_id          UUID NOT NULL REFERENCES kb_documents(id) ON DELETE CASCADE,
-    chunk_id        UUID REFERENCES kb_chunks(id) ON DELETE SET NULL,
+    doc_id          UUID NOT NULL REFERENCES review_documents(id) ON DELETE CASCADE,
+    chunk_id        UUID REFERENCES review_chunks(id) ON DELETE SET NULL,
     heading_path    TEXT NOT NULL DEFAULT '',
     question        TEXT NOT NULL,
     answer          TEXT NOT NULL,
@@ -238,7 +180,7 @@ CREATE INDEX idx_review_logs_time ON review_logs (reviewed_at DESC);
 -- ============================================================
 CREATE TABLE job_runs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    job_type        VARCHAR(32) NOT NULL,                 -- pr.sync | report.weekly | kb.ingest | bookmark.enrich | ...
+    job_type        VARCHAR(32) NOT NULL,                 -- pr.sync | report.weekly | review.import | bookmark.enrich | ...
     dedupe_key      VARCHAR(128) NOT NULL DEFAULT '',     -- 防重 key，如 "report:2026-W52"
     status          VARCHAR(20) NOT NULL
                     CHECK (status IN ('queued','running','succeeded','failed')),

@@ -11,7 +11,7 @@ import (
 
 func TestLoadDotEnvWithProcessOverride(t *testing.T) {
 	t.Setenv("SERVER_PORT", "8181")
-	for _, key := range []string{"CORS_ORIGINS", "AI_EMBED_MODEL", "AI_EMBED_DIM"} {
+	for _, key := range []string{"CORS_ORIGINS"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -33,9 +33,6 @@ func TestLoadDotEnvWithProcessOverride(t *testing.T) {
 	}
 	if got := strings.Join(cfg.Server.CORSOrigins, ","); got != "http://localhost:5173,http://127.0.0.1:5173" {
 		t.Errorf("origins = %q, want both origins from the dotenv file", got)
-	}
-	if cfg.AI.Embedding.Model != "bge-m3" || cfg.AI.Embedding.Dimension != 1024 {
-		t.Errorf("embedding defaults = %s / %d, want bge-m3 / 1024", cfg.AI.Embedding.Model, cfg.AI.Embedding.Dimension)
 	}
 }
 

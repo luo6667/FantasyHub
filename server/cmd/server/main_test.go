@@ -30,7 +30,7 @@ func (b *startupBroker) Publish(_ context.Context, exchange, key string, wire am
 	}
 	b.routes = append(b.routes, exchange+"/"+key)
 	b.tasks = append(b.tasks, message)
-	if message.EventType == mq.KBIngest {
+	if message.EventType == mq.ReviewImport {
 		return b.replayErr
 	}
 	return nil
@@ -56,7 +56,7 @@ func TestStartupReplaysQueuedIntentsAndRunsCompensationWhenReplayFails(t *testin
 			})
 			pendingID := uuid.New()
 			for _, row := range []model.JobRun{
-				{ID: pendingID, JobType: "kb.ingest", DedupeKey: "kb_ingest:test", Status: model.JobStatusQueued,
+				{ID: pendingID, JobType: "review.import", DedupeKey: "review_import:test", Status: model.JobStatusQueued,
 					CreatedAt: now.Add(-time.Minute), Payload: json.RawMessage(`{"doc_id":"7580fa29-f4a0-484d-9f96-71869880c16b"}`)},
 				{JobType: "bookmark.enrich", DedupeKey: "bookmark:test", Status: model.JobStatusQueued,
 					CreatedAt: now.Add(-time.Minute), Payload: json.RawMessage(`{"_retry_attempt":1}`)},
@@ -70,7 +70,7 @@ func TestStartupReplaysQueuedIntentsAndRunsCompensationWhenReplayFails(t *testin
 			if !errors.Is(err, replayErr) {
 				t.Fatalf("startup error = %v, want %v", err, replayErr)
 			}
-			if !slices.Equal(broker.routes, []string{"fh.tasks/kb.ingest", "fh.tasks/pr.sync", "fh.tasks/report.weekly"}) {
+			if !slices.Equal(broker.routes, []string{"fh.tasks/review.import", "fh.tasks/pr.sync", "fh.tasks/report.weekly"}) {
 				t.Fatalf("startup task routes = %v", broker.routes)
 			}
 			if broker.tasks[0].JobID != pendingID || broker.tasks[0].Attempt != 0 ||

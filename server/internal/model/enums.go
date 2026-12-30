@@ -23,16 +23,17 @@ func (v Purpose) Valid() bool {
 type DocStatus string
 
 const (
-	DocStatusPending   DocStatus = "pending"
-	DocStatusParsing   DocStatus = "parsing"
-	DocStatusEmbedding DocStatus = "embedding"
-	DocStatusReady     DocStatus = "ready"
-	DocStatusFailed    DocStatus = "failed"
+	DocStatusPending DocStatus = "pending"
+	DocStatusParsing DocStatus = "parsing"
+
+	DocStatusReady DocStatus = "ready"
+
+	DocStatusFailed DocStatus = "failed"
 )
 
 func (v DocStatus) Valid() bool {
 	switch v {
-	case DocStatusPending, DocStatusParsing, DocStatusEmbedding, DocStatusReady, DocStatusFailed:
+	case DocStatusPending, DocStatusParsing, DocStatusReady, DocStatusFailed:
 		return true
 	default:
 		return false
@@ -44,13 +45,11 @@ type SourceType string
 const (
 	SourceTypeMarkdown SourceType = "markdown"
 	SourceTypePDF      SourceType = "pdf"
-	SourceTypeWeb      SourceType = "web"
-	SourceTypeRSS      SourceType = "rss"
 )
 
 func (v SourceType) Valid() bool {
 	switch v {
-	case SourceTypeMarkdown, SourceTypePDF, SourceTypeRSS, SourceTypeWeb:
+	case SourceTypeMarkdown, SourceTypePDF:
 		return true
 	default:
 		return false
@@ -158,76 +157,6 @@ const (
 func (v EnrichStatus) Valid() bool {
 	switch v {
 	case EnrichStatusPending, EnrichStatusRunning, EnrichStatusReady, EnrichStatusFailed:
-		return true
-	default:
-		return false
-	}
-}
-
-type RSSFeedStatus string
-
-const (
-	RSSFeedStatusActive RSSFeedStatus = "active"
-	RSSFeedStatusError  RSSFeedStatus = "error"
-	RSSFeedStatusPaused RSSFeedStatus = "paused"
-)
-
-func (v RSSFeedStatus) Valid() bool {
-	switch v {
-	case RSSFeedStatusActive, RSSFeedStatusError, RSSFeedStatusPaused:
-		return true
-	default:
-		return false
-	}
-}
-
-type MessageRole string
-
-const (
-	MessageRoleUser      MessageRole = "user"
-	MessageRoleAssistant MessageRole = "assistant"
-)
-
-func (v MessageRole) Valid() bool {
-	switch v {
-	case MessageRoleUser, MessageRoleAssistant:
-		return true
-	default:
-		return false
-	}
-}
-
-type AnswerReviewStatus string
-
-const (
-	AnswerReviewStatusNone      AnswerReviewStatus = "none"
-	AnswerReviewStatusPending   AnswerReviewStatus = "pending"
-	AnswerReviewStatusReady     AnswerReviewStatus = "ready"
-	AnswerReviewStatusApproved  AnswerReviewStatus = "approved"
-	AnswerReviewStatusNeedsEdit AnswerReviewStatus = "needs_edit"
-	AnswerReviewStatusFailed    AnswerReviewStatus = "failed"
-)
-
-func (v AnswerReviewStatus) Valid() bool {
-	switch v {
-	case AnswerReviewStatusNone, AnswerReviewStatusPending, AnswerReviewStatusReady, AnswerReviewStatusApproved, AnswerReviewStatusNeedsEdit, AnswerReviewStatusFailed:
-		return true
-	default:
-		return false
-	}
-}
-
-type MessageFeedback string
-
-const (
-	MessageFeedbackNone MessageFeedback = ""
-	MessageFeedbackUp   MessageFeedback = "up"
-	MessageFeedbackDown MessageFeedback = "down"
-)
-
-func (v MessageFeedback) Valid() bool {
-	switch v {
-	case MessageFeedbackNone, MessageFeedbackUp, MessageFeedbackDown:
 		return true
 	default:
 		return false

@@ -8,7 +8,6 @@ import { useWorkbenchStore } from '../stores/workbench'
 import '../styles/workbench.css'
 
 const workbench = useWorkbenchStore()
-
 watch(() => workbench.alerts[0]?.key, (key) => {
   const alert = workbench.alerts[0]
   if (key && alert) ElMessage({

@@ -1,12 +1,8 @@
-import type { Bookmark, BookmarkDigest, BookmarkGroups, BookmarkQuery, CreateBookmark, EditBookmark } from './bookmarks'
-import type {
-  Conversation, ConversationMessage, ConversationShare, CreateConversation, DocumentTags, DocumentQuery, DocumentUpload,
-  Feedback, KnowledgeChunk, KnowledgeDocument, KnowledgeStats, ReviewAction, RssFeed, RssInput,
-} from './knowledge'
+import type { Bookmark, BookmarkCategory, BookmarkCategoryInput, BookmarkGroups, BookmarkQuery, BookmarkTag, CreateBookmark, EditBookmark } from './bookmarks'
 import type { PrOverview, PrQuery, PullRequest } from './prs'
-import type { ReportIssue, SaveRecommendation, WeeklyReport } from './reports'
+import type { ReportIssue, SaveRecommendation, WeeklyReport, TrendingRepo, Recommendation } from './reports'
 import type {
-  EditReviewCard, ReviewCard, ReviewQueueQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
+  EditReviewCard, ReviewCard, ReviewCategory, ReviewExcerpt, ReviewQueueQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
 } from './reviews'
 import type { CatchUpResult, GlobalSearch, QueuedJob, SyncStatus } from './system'
 
@@ -19,7 +15,20 @@ export interface ApiEnvelope<T> {
 type Operation<Input, Output> = { input: Input; output: Output }
 type Update<Body> = { id: string; body: Body }
 
+export interface PageQuery { page: number; page_size: number; q?: string; focus?: string }
+export interface ListPage<T> { items: T[]; page: number; page_size: number; total: number }
+
 export interface RestOperations {
+  bookmarkPage: Operation<PageQuery & BookmarkQuery, ListPage<Bookmark>>
+  bookmarkTagPage: Operation<PageQuery, ListPage<BookmarkTag>>
+  reportDetail: Operation<string, WeeklyReport>
+  trendingPage: Operation<PageQuery & { issue: string; language: string }, ListPage<{ item: TrendingRepo; rank: number }>>
+  recommendationPage: Operation<PageQuery & { issue: string }, ListPage<Recommendation>>
+  reportPage: Operation<PageQuery, ListPage<ReportIssue>>
+  prPage: Operation<PageQuery & PrQuery & { order?: string }, ListPage<PullRequest>>
+  reviewCardPage: Operation<PageQuery & { order: 'count_desc' | 'count_asc' }, ListPage<Pick<ReviewCard, 'id' | 'doc_id' | 'question' | 'review_count' | 'last_reviewed_at'>>>
+  reviewPointPage: Operation<PageQuery & { id: string }, ListPage<ReviewCard>>
+  reviewSourcePage: Operation<PageQuery & { filter: string; categories: ReviewCategory[] }, ListPage<ReviewSource>>
   syncStatus: Operation<void, SyncStatus>
   catchUp: Operation<void, CatchUpResult>
   search: Operation<{ q: string }, GlobalSearch>
@@ -29,24 +38,13 @@ export interface RestOperations {
   createBookmark: Operation<CreateBookmark, Bookmark>
   editBookmark: Operation<Update<EditBookmark>, Bookmark>
   deleteBookmark: Operation<string, null>
-  reEnrichBookmark: Operation<string, QueuedJob>
-  bookmarkDigest: Operation<void, BookmarkDigest>
-
-  listDocuments: Operation<DocumentQuery | void, KnowledgeDocument[]>
-  uploadDocument: Operation<DocumentUpload, KnowledgeDocument>
-  addWeb: Operation<{ url: string; title?: string; tags?: DocumentTags }, KnowledgeDocument>
-  addRss: Operation<RssInput, RssFeed>
-  deleteDocument: Operation<string, null>
-  reindexDocument: Operation<string, QueuedJob>
-  getChunk: Operation<string, KnowledgeChunk>
-  listConversations: Operation<void, Conversation[]>
-  createConversation: Operation<CreateConversation | void, Conversation>
-  listMessages: Operation<string, ConversationMessage[]>
-  shareConversation: Operation<string, ConversationShare>
-  saveNote: Operation<string, ConversationMessage>
-  setFeedback: Operation<Update<{ feedback: Feedback }>, ConversationMessage>
-  reviewAction: Operation<Update<{ action: ReviewAction }>, ConversationMessage>
-  knowledgeStats: Operation<void, KnowledgeStats>
+  listBookmarkTags: Operation<void, BookmarkTag[]>
+  saveBookmarkTag: Operation<{ name: string; previous?: string }, null>
+  deleteBookmarkTag: Operation<string, null>
+  createBookmarkCategory: Operation<BookmarkCategoryInput, BookmarkCategory>
+  updateBookmarkCategory: Operation<BookmarkCategory, BookmarkCategory>
+  orderBookmarkCategories: Operation<{ order: string[] }, null>
+  deleteBookmarkCategory: Operation<{ purpose: string; target?: string }, null>
 
   listReports: Operation<void, ReportIssue[]>
   latestReport: Operation<void, WeeklyReport>
@@ -59,8 +57,15 @@ export interface RestOperations {
   syncPrs: Operation<void, QueuedJob>
   ackPr: Operation<string, PullRequest>
 
+  deleteReviewSource: Operation<string, null>
+  uploadReviewSource: Operation<{ file: File; categories: ReviewCategory[] }, ReviewSource>
+  setReviewCategories: Operation<Update<{ categories: ReviewCategory[] }>, null>
+  deleteReviewCard: Operation<string, null>
+  retryReviewSource: Operation<string, QueuedJob>
+  reviewPoints: Operation<string, ReviewCard[]>
+  reviewExcerpt: Operation<string, ReviewExcerpt>
   reviewSources: Operation<void, ReviewSource[]>
-  reviewQueue: Operation<ReviewQueueQuery | void, ReviewCard[]>
+  reviewQueue: Operation<(ReviewQueueQuery & { q?: string }) | void, ReviewCard[]>
   rateCard: Operation<Update<{ rating: ReviewRating }>, ReviewSchedule>
   editCard: Operation<Update<EditReviewCard>, ReviewCard>
   reviewStats: Operation<void, ReviewStats>

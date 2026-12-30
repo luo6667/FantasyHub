@@ -52,6 +52,6 @@ export const reportHandlers = {
   },
   bookmarkRecommendation(input: SaveRecommendation) {
     const { url, title, purpose, tags } = input
-    return createBookmark({ url: webUrl(url).href, title, purpose: purpose ?? 'reference', source: 'report' }, tags)
+    return createBookmark({ url: webUrl(url).href, title, purpose, source: 'report' }, tags)
   },
 }

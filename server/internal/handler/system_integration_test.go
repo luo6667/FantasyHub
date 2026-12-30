@@ -21,16 +21,16 @@ import (
 )
 
 func TestSystemSyncStatusAndProjectedGlobalSearch(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	bookmark := seededBookmark(f.now.Add(-time.Hour), model.PurposeLearn, "RAG Bookmark")
 	saveRow(t, f.repos.Bookmarks, bookmark)
 	saveRow(t, f.repos.Bookmarks, model.Bookmark{URL: "https://example.com/other", EnrichStatus: model.EnrichStatusPending})
-	doc := model.KBDocument{
+	doc := model.ReviewDocument{
 		ID: uuid.New(), Title: "RAG Handbook", SourceType: model.SourceTypeMarkdown, Status: model.DocStatusReady,
 		UpdatedAt: f.now.Add(-30 * time.Minute),
 	}
 	saveRow(t, f.repos.Documents, doc)
-	saveRow(t, f.repos.Documents, model.KBDocument{Title: "Unrelated", Status: model.DocStatusParsing})
+	saveRow(t, f.repos.Documents, model.ReviewDocument{Title: "Unrelated", Status: model.DocStatusParsing})
 	pr := model.GitHubPR{
 		ID: uuid.New(), Title: "Improve retrieval", RepoFullName: "owner/rag-api",
 		URL: "https://github.com/owner/rag-api/pull/1", GitHubUpdatedAt: f.now,
@@ -38,7 +38,7 @@ func TestSystemSyncStatusAndProjectedGlobalSearch(t *testing.T) {
 	saveRow(t, f.repos.PullRequests, pr)
 	finished := f.now.Add(-2 * time.Minute)
 	saveRow(t, f.repos.JobRuns, model.JobRun{JobType: "pr.sync", Status: model.JobStatusSucceeded, FinishedAt: &finished})
-	saveRow(t, f.repos.JobRuns, model.JobRun{JobType: "kb.ingest", Status: model.JobStatusRunning})
+	saveRow(t, f.repos.JobRuns, model.JobRun{JobType: string(mq.ReviewImport), Status: model.JobStatusRunning})
 
 	assertJSON(t, callWorkspace(f.router, http.MethodGet, "/api/system/sync-status", ""),
 		`{"code":0,"data":{"percent":60,"state":"syncing","last_synced_at":"2026-12-26T11:58:00+08:00","last_synced_human":"2分钟前","active_jobs":1},"msg":"ok"}`)
@@ -48,7 +48,7 @@ func TestSystemSyncStatusAndProjectedGlobalSearch(t *testing.T) {
 }
 
 func TestCatchUpQueuesOnceAndRemindsOnlyConnectedWorkbench(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	saveRow(t, f.repos.ReviewCards, model.ReviewCard{NextReviewAt: f.now.Add(-time.Minute)})
 	saveRow(t, f.repos.ReviewCards, model.ReviewCard{NextReviewAt: f.now})
 	saveRow(t, f.repos.ReviewCards, model.ReviewCard{NextReviewAt: f.now.Add(time.Minute)})
@@ -87,7 +87,7 @@ func TestCatchUpQueuesOnceAndRemindsOnlyConnectedWorkbench(t *testing.T) {
 }
 
 func TestCatchUpUsesJobAndWeeklyReportHistory(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	saveRow(t, f.repos.JobRuns, model.JobRun{
 		JobType: "pr.sync", Status: model.JobStatusSucceeded, CreatedAt: f.now.Add(-15 * time.Minute),
 	})
@@ -100,7 +100,7 @@ func TestCatchUpUsesJobAndWeeklyReportHistory(t *testing.T) {
 }
 
 func TestCatchUpRestartsAnUnfinishedReportWhenNoJobIsActive(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	saveRow(t, f.repos.JobRuns, model.JobRun{
 		JobType: "pr.sync", Status: model.JobStatusSucceeded, CreatedAt: f.now,
 	})
@@ -114,7 +114,7 @@ func TestCatchUpRestartsAnUnfinishedReportWhenNoJobIsActive(t *testing.T) {
 }
 
 func TestCatchUpRetriesUnpublishedWorkAfterFailure(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	f.broker.err = errors.New("broker unavailable")
 	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPost, "/api/system/catch-up", ""), 503, 50301)
 	f.broker.err = nil
@@ -127,7 +127,7 @@ func TestCatchUpRetriesUnpublishedWorkAfterFailure(t *testing.T) {
 }
 
 func TestCatchUpConcurrentRequestsClaimEachJobOnce(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	const requests = 8
 	start := make(chan struct{})
 	results := make(chan *httptest.ResponseRecorder, requests)
@@ -149,7 +149,7 @@ func TestCatchUpConcurrentRequestsClaimEachJobOnce(t *testing.T) {
 }
 
 func TestWebSocketInvalidHandshakesKeepHTTPEnvelope(t *testing.T) {
-	f := newWorkspaceFixture(t, nil)
+	f := newWorkspaceFixture(t)
 	rec := callWorkspace(f.router, http.MethodGet, "/api/ws", "")
 	parseWorkspaceResponse[any](t, rec, 400, 40001)
 

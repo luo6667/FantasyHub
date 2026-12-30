@@ -34,8 +34,8 @@ const groups = computed(() => {
       rows: value.bookmarks.map((item) => ({ ...item, detail: item.url })),
     },
     {
-      title: '知识库', icon: BookOpen, page: 'knowledge',
-      rows: value.documents.map((item) => ({ ...item, detail: { markdown: 'Markdown', pdf: 'PDF', rss: 'RSS', web: '网页' }[item.source_type] })),
+      title: '复习资料', icon: BookOpen, page: 'reviews',
+      rows: value.documents.map((item) => ({ ...item, detail: { markdown: 'Markdown', pdf: 'PDF' }[item.source_type] })),
     },
     {
       title: 'PR 监控', icon: GitPullRequest, page: 'prs',
@@ -47,7 +47,7 @@ const groups = computed(() => {
 const commands = computed(() => [
   { key: 'theme', title: theme.value === 'dark' ? '切换浅色主题' : '切换深色主题', run: () => { void toggleTheme() } },
   { key: 'bookmark:new', title: '新建收藏', run: () => { void router.push({ name: 'bookmarks', query: { action: 'new' } }) } },
-  { key: 'knowledge:import', title: '导入知识库文档', run: () => { void router.push({ name: 'knowledge', query: { action: 'import' } }) } },
+  { key: 'reviews:import', title: '导入复习资料', run: () => { void router.push({ name: 'reviews', query: { action: 'import' } }) } },
   ...pages.map((page) => ({ key: 'go:' + page.name, title: '前往' + page.label, run: () => { void router.push({ name: page.name }) } })),
 ].filter(({ title }) => !term.value || title.toLowerCase().includes(term.value.toLowerCase())))
 
@@ -94,7 +94,7 @@ watch([open, term], ([visible, value]) => {
   error.value = ''
   activeKey.value = commands.value[0]?.key ?? ''
   loading.value = Boolean(visible && value)
-  if (loading.value) debounce = setTimeout(() => { void search() }, 150)
+  if (loading.value) debounce = setTimeout(() => { void search() }, 500)
   if (!visible) query.value = ''
 }, { flush: 'sync' })
 

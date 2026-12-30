@@ -61,15 +61,8 @@ type AIModel struct {
 	Model string
 }
 
-type Embedding struct {
-	AIModel
-	Dimension int
-}
-
 type AI struct {
-	Chat      AIModel
-	Embedding Embedding
-	Rerank    AIModel
+	Chat AIModel
 }
 
 type GitHub struct {
@@ -129,22 +122,6 @@ func Load(paths ...string) (Config, error) {
 				},
 				Model: value("AI_CHAT_MODEL", "gpt-4o-mini"),
 			},
-			Embedding: Embedding{
-				AIModel: AIModel{
-					Endpoint: Endpoint{
-						BaseURL: value("AI_EMBED_BASE_URL", "http://127.0.0.1:11434/v1"),
-						APIKey:  value("AI_EMBED_API_KEY", "ollama"),
-					},
-					Model: value("AI_EMBED_MODEL", "bge-m3"),
-				},
-			},
-			Rerank: AIModel{
-				Endpoint: Endpoint{
-					BaseURL: value("AI_RERANK_BASE_URL", ""),
-					APIKey:  value("AI_RERANK_API_KEY", ""),
-				},
-				Model: value("AI_RERANK_MODEL", ""),
-			},
 		},
 		JinaReader: Endpoint{
 			BaseURL: value("JINA_READER_BASE_URL", "https://r.jina.ai/"),
@@ -172,7 +149,6 @@ func Load(paths ...string) (Config, error) {
 		{"SERVER_PORT", "8080", 1, 65535, &cfg.Server.Port},
 		{"DB_PORT", "5432", 1, 65535, &cfg.Postgres.Port},
 		{"REDIS_DB", "0", 0, math.MaxInt32, &cfg.Redis.DB},
-		{"AI_EMBED_DIM", "1024", 1024, 1024, &cfg.AI.Embedding.Dimension},
 		{"PR_SYNC_STALE_MINUTES", "15", 1, int(math.MaxInt64 / int64(time.Minute)), &cfg.GitHub.PRSyncStaleMinutes},
 		{"SMTP_PORT", "465", 1, 65535, &cfg.SMTP.Port},
 	} {

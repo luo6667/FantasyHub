@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func newDashboardFixture(t *testing.T) dashboardFixture {
 	jobs := service.NewJobDispatcher(repositories.JobRuns, broker, clock)
 	hub := ws.NewHub(nil)
 	t.Cleanup(hub.Close)
-	bookmarks := service.NewBookmarkService(repositories, jobs, nil, clock)
+	bookmarks := service.NewBookmarkService(repositories, jobs, clock)
 	system := service.NewSystemService(repositories, jobs, repo.NewMemoryReservations(clock), hub, service.SystemOptions{Now: clock})
 	reports := service.NewReportService(repositories, jobs, bookmarks, clock)
 	prs := service.NewPRService(repositories, jobs, clock)
@@ -78,7 +79,7 @@ func TestWeeklyReportRoutesAndLiveRecommendationState(t *testing.T) {
 		t.Fatalf("latest report = %+v", report)
 	}
 	rec = callWorkspace(f.router, http.MethodPost, "/api/reports/recommendations/bookmark",
-		`{"title":"RAG","url":"https://example.com/rag","tags":["RAG"]}`)
+		`{"title":"RAG","url":"https://example.com/rag","purpose":"reference","tags":["RAG"]}`)
 	saved := parseWorkspaceResponse[service.BookmarkView](t, rec, 200, 0)
 	if saved.Purpose != model.PurposeReference || saved.Source != model.BookmarkSourceReport || len(saved.Tags) != 1 {
 		t.Fatalf("saved recommendation = %+v", saved)
@@ -142,7 +143,7 @@ func TestPRRoutesFilterOverviewAndAcknowledge(t *testing.T) {
 func TestReviewRoutesScheduleAndRecordProgress(t *testing.T) {
 	f := newDashboardFixture(t)
 	docID, cardID := uuid.New(), uuid.New()
-	saveRow(t, f.repos.Documents, model.KBDocument{
+	saveRow(t, f.repos.Documents, model.ReviewDocument{
 		ID: docID, Title: "RAG.md", SourceType: model.SourceTypeMarkdown, Status: model.DocStatusReady,
 	})
 	saveRow(t, f.repos.ReviewCards, model.ReviewCard{
@@ -169,12 +170,22 @@ func TestReviewRoutesScheduleAndRecordProgress(t *testing.T) {
 		!schedule.NextReviewAt.Equal(f.now.AddDate(0, 0, 3)) {
 		t.Fatalf("schedule = %+v", schedule)
 	}
+	rec = callWorkspace(f.router, http.MethodGet, "/api/reviews/sources", "")
+	sources = parseWorkspaceResponse[[]service.ReviewSource](t, rec, 200, 0)
+	if len(sources) != 1 || sources[0].DueCount != 0 || sources[0].LearningCount != 1 || sources[0].MasteredCount != 0 {
+		t.Fatalf("learning source counts = %+v", sources)
+	}
 	rec = callWorkspace(f.router, http.MethodGet, queueURL, "")
 	assertJSON(t, rec, `{"code":0,"data":[],"msg":"ok"}`)
 	rec = callWorkspace(f.router, http.MethodPatch, cardURL, `{"question":"What does RAG retrieve?","mastery_state":"mastered"}`)
 	updated := parseWorkspaceResponse[service.ReviewCardView](t, rec, 200, 0)
 	if updated.MasteryState != model.MasteryStateMastered || updated.ReviewCount != 1 || updated.Question != "What does RAG retrieve?" {
 		t.Fatalf("updated card = %+v", updated)
+	}
+	rec = callWorkspace(f.router, http.MethodGet, "/api/reviews/sources", "")
+	sources = parseWorkspaceResponse[[]service.ReviewSource](t, rec, 200, 0)
+	if len(sources) != 1 || sources[0].DueCount != 0 || sources[0].LearningCount != 0 || sources[0].MasteredCount != 1 {
+		t.Fatalf("mastered source counts = %+v", sources)
 	}
 	rec = callWorkspace(f.router, http.MethodGet, "/api/reviews/stats", "")
 	stats := parseWorkspaceResponse[service.ReviewStats](t, rec, 200, 0)
@@ -186,5 +197,121 @@ func TestReviewRoutesScheduleAndRecordProgress(t *testing.T) {
 	logs, err := f.repos.ReviewLogs.List(context.Background())
 	if err != nil || len(logs) != 1 || logs[0].CardID != cardID || logs[0].IntervalDays != 3 {
 		t.Fatalf("review logs = %+v, err %v", logs, err)
+	}
+
+	rec = callWorkspace(f.router, http.MethodPatch, cardURL, `{"tags":[" 算法 ","哈希表","算法"," "]}`)
+	tagged := parseWorkspaceResponse[service.ReviewCardView](t, rec, 200, 0)
+	if !slices.Equal(tagged.Tags, []string{"算法", "哈希表"}) || tagged.MasteryState != updated.MasteryState ||
+		!tagged.NextReviewAt.Equal(updated.NextReviewAt) || tagged.ReviewCount != updated.ReviewCount {
+		t.Fatalf("tag edit changed card state or did not normalize tags: %+v", tagged)
+	}
+	rec = callWorkspace(f.router, http.MethodPatch, cardURL, `{"tags":["数据结构"]}`)
+	renamed := parseWorkspaceResponse[service.ReviewCardView](t, rec, 200, 0)
+	if !slices.Equal(renamed.Tags, []string{"数据结构"}) {
+		t.Fatalf("renamed tags: %v", renamed.Tags)
+	}
+	rec = callWorkspace(f.router, http.MethodPatch, cardURL, `{"tags":[]}`)
+	cleared := parseWorkspaceResponse[service.ReviewCardView](t, rec, 200, 0)
+	stored, err := f.repos.ReviewCards.Get(context.Background(), cardID)
+	if err != nil || cleared.Tags == nil || len(cleared.Tags) != 0 || len(stored.Tags) != 0 {
+		t.Fatalf("cleared tags: %v, stored %v, %v", cleared.Tags, stored.Tags, err)
+	}
+}
+
+func TestDeleteReviewSourceRemovesOnlyItsCardsAndHistory(t *testing.T) {
+	f := newDashboardFixture(t)
+	ctx := context.Background()
+	doc, other := uuid.New(), uuid.New()
+	chunk := uuid.New()
+	card, otherCard := uuid.New(), uuid.New()
+	for _, id := range []uuid.UUID{doc, other} {
+		saveRow(t, f.repos.Documents, model.ReviewDocument{ID: id, Status: model.DocStatusReady})
+	}
+	saveRow(t, f.repos.Chunks, model.ReviewChunk{ID: chunk, DocID: doc, Content: "Sample"})
+	saveRow(t, f.repos.ReviewCards, model.ReviewCard{ID: card, DocID: doc, ChunkID: &chunk})
+	saveRow(t, f.repos.ReviewCards, model.ReviewCard{ID: otherCard, DocID: other})
+	saveRow(t, f.repos.ReviewLogs, model.ReviewLog{CardID: card, ReviewedAt: f.now})
+	saveRow(t, f.repos.ReviewLogs, model.ReviewLog{CardID: otherCard, ReviewedAt: f.now})
+	path := "/api/reviews/sources/" + doc.String()
+	assertJSON(t, callWorkspace(f.router, http.MethodDelete, path, ""), `{"code":0,"data":null,"msg":"ok"}`)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodGet,
+		"/api/reviews/excerpts/"+chunk.String(), ""), 404, response.CodeNotFound)
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodDelete, path, ""), 404, response.CodeNotFound)
+	sources, err := f.repos.Documents.List(ctx)
+	if err != nil || len(sources) != 1 || sources[0].ID != other {
+		t.Fatalf("sources after deletion: %+v, %v", sources, err)
+	}
+	cards, err := f.repos.ReviewCards.List(ctx)
+	if err != nil || len(cards) != 1 || cards[0].ID != otherCard {
+		t.Fatalf("cards after deletion: %+v, %v", cards, err)
+	}
+	logs, err := f.repos.ReviewLogs.List(ctx)
+	if err != nil || len(logs) != 1 || logs[0].CardID != otherCard {
+		t.Fatalf("review records after deletion: %+v, %v", logs, err)
+	}
+}
+
+func TestReviewSourceCategoriesAndSingleCardDeletion(t *testing.T) {
+	f := newDashboardFixture(t)
+	doc, chunk, first, second := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	saveRow(t, f.repos.Documents, model.ReviewDocument{ID: doc, Status: model.DocStatusReady})
+	saveRow(t, f.repos.Chunks, model.ReviewChunk{ID: chunk, DocID: doc, Content: "Test excerpt"})
+	for _, id := range []uuid.UUID{first, second} {
+		saveRow(t, f.repos.ReviewCards, model.ReviewCard{ID: id, DocID: doc, ChunkID: &chunk})
+	}
+	for _, id := range []uuid.UUID{first, first, second} {
+		saveRow(t, f.repos.ReviewLogs, model.ReviewLog{CardID: id, ReviewedAt: f.now})
+	}
+	categoriesURL := "/api/reviews/sources/" + doc.String() + "/categories"
+	parseWorkspaceResponse[any](t, callWorkspace(f.router, http.MethodPatch, categoriesURL,
+		`{"categories":["unknown"]}`), 400, response.CodeInvalidParameter)
+	assertJSON(t, callWorkspace(f.router, http.MethodPatch, categoriesURL, `{"categories":["frontend","engineering","frontend"]}`),
+		`{"code":0,"data":null,"msg":"ok"}`)
+	sources := parseWorkspaceResponse[[]service.ReviewSource](t,
+		callWorkspace(f.router, http.MethodGet, "/api/reviews/sources", ""), 200, 0)
+	if len(sources) != 1 || !slices.Equal(sources[0].Categories, []string{"frontend", "engineering"}) {
+		t.Fatalf("source categories: %+v", sources)
+	}
+	stats := parseWorkspaceResponse[service.ReviewStats](t, callWorkspace(f.router, http.MethodGet, "/api/reviews/stats", ""), 200, 0)
+	if stats.TodayProgress.ReviewedCount != 2 {
+		t.Fatalf("reviewed unique cards: %+v", stats.TodayProgress)
+	}
+	assertJSON(t, callWorkspace(f.router, http.MethodDelete, "/api/reviews/"+first.String(), ""),
+		`{"code":0,"data":null,"msg":"ok"}`)
+	stats = parseWorkspaceResponse[service.ReviewStats](t, callWorkspace(f.router, http.MethodGet, "/api/reviews/stats", ""), 200, 0)
+	if stats.TodayProgress.ReviewedCount != 1 || len(stats.RecentReviews) != 1 || stats.RecentReviews[0].CardID != second {
+		t.Fatalf("history after deletion: %+v", stats)
+	}
+	cards := parseWorkspaceResponse[[]service.ReviewCardView](t,
+		callWorkspace(f.router, http.MethodGet, "/api/reviews/sources/"+doc.String()+"/points", ""), 200, 0)
+	if len(cards) != 1 || cards[0].ID != second {
+		t.Fatalf("remaining knowledge points: %+v", cards)
+	}
+	parseWorkspaceResponse[service.ReviewExcerpt](t, callWorkspace(f.router, http.MethodGet, "/api/reviews/excerpts/"+chunk.String(), ""), 200, 0)
+}
+
+func TestReviewSummaryPagesGloballyBeforeReturningRows(t *testing.T) {
+	f := newDashboardFixture(t)
+	for i, title := range []string{"Search only in answer", "Binary needle lower", "Needle upper", "Needle middle"} {
+		saveRow(t, f.repos.ReviewCards, model.ReviewCard{Question: title, Answer: "needle", ReviewCount: i})
+	}
+	base := "/api/reviews/queue?page_size=1&q=NEEDLE&order=count_desc"
+	first := parseWorkspaceResponse[struct {
+		Items []model.ReviewCard
+		Total int
+		Page  int
+	}](t,
+		callWorkspace(f.router, http.MethodGet, base+"&page=1", ""), 200, 0)
+	if len(first.Items) != 1 || first.Items[0].Question != "Needle middle" || first.Total != 3 || first.Page != 1 {
+		t.Fatalf("first summary page: %+v", first)
+	}
+	last := parseWorkspaceResponse[struct {
+		Items []model.ReviewCard
+		Total int
+		Page  int
+	}](t,
+		callWorkspace(f.router, http.MethodGet, base+"&page=3", ""), 200, 0)
+	if len(last.Items) != 1 || last.Items[0].Question != "Binary needle lower" || last.Total != 3 || last.Page != 3 {
+		t.Fatalf("last summary page: %+v", last)
 	}
 }

@@ -1,17 +1,11 @@
 package ai
 
 import (
-	"context"
-	"fmt"
-	"maps"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/cloudwego/eino/components/document"
-	"github.com/cloudwego/eino/schema"
 )
 
 const (
@@ -190,35 +184,4 @@ func approximateTokenStarts(text string) []int {
 
 func asciiWordByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9'
-}
-
-type MarkdownTransformer struct{}
-
-var _ document.Transformer = MarkdownTransformer{}
-
-func (MarkdownTransformer) Transform(ctx context.Context, docs []*schema.Document, _ ...document.TransformerOption) ([]*schema.Document, error) {
-	chunks := make([]*schema.Document, 0)
-	for _, doc := range docs {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if doc == nil {
-			return nil, fmt.Errorf("Markdown transformer received a nil document")
-		}
-		for index, chunk := range SplitMarkdown(doc.Content) {
-			metadata := make(map[string]any, len(doc.MetaData)+5)
-			maps.Copy(metadata, doc.MetaData)
-			metadata["doc_id"] = doc.ID
-			metadata["chunk_index"] = index
-			metadata["heading_path"] = chunk.HeadingPath
-			metadata["token_count"] = chunk.TokenCount
-			if chunk.PageNo != nil {
-				metadata["page_no"] = *chunk.PageNo
-			} else {
-				delete(metadata, "page_no")
-			}
-			chunks = append(chunks, &schema.Document{ID: fmt.Sprintf("%s:%d", doc.ID, index), Content: chunk.Content, MetaData: metadata})
-		}
-	}
-	return chunks, nil
 }

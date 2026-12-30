@@ -61,7 +61,7 @@ type workspaceFixture struct {
 	now    time.Time
 }
 
-func newWorkspaceFixture(t *testing.T, digester service.BookmarkDigester) workspaceFixture {
+func newWorkspaceFixture(t *testing.T) workspaceFixture {
 	t.Helper()
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	clock := func() time.Time { return now }
@@ -70,7 +70,7 @@ func newWorkspaceFixture(t *testing.T, digester service.BookmarkDigester) worksp
 	hub := ws.NewHub([]string{"http://localhost:5173"})
 	t.Cleanup(hub.Close)
 	jobs := service.NewJobDispatcher(repositories.JobRuns, broker, clock)
-	bookmarks := service.NewBookmarkService(repositories, jobs, digester, clock)
+	bookmarks := service.NewBookmarkService(repositories, jobs, clock)
 	system := service.NewSystemService(repositories, jobs, repo.NewMemoryReservations(clock), hub, service.SystemOptions{
 		Now: clock, PRMonitoringEnabled: true, PRSyncStaleAfter: 15 * time.Minute,
 	})
@@ -110,7 +110,7 @@ func parseWorkspaceResponse[T any](t *testing.T, response *httptest.ResponseReco
 }
 
 func TestWorkspaceEmptySearchAndBookmarkListUseArrays(t *testing.T) {
-	fixture := newWorkspaceFixture(t, nil)
+	fixture := newWorkspaceFixture(t)
 	rec := callWorkspace(fixture.router, http.MethodGet, "/api/system/search?q=", "")
 	assertJSON(t, rec, `{"code":0,"data":{"bookmarks":[],"documents":[],"prs":[]},"msg":"ok"}`)
 	rec = callWorkspace(fixture.router, http.MethodGet, "/api/bookmarks", "")

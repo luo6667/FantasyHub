@@ -2,6 +2,7 @@
 package profiles
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"log"
@@ -14,9 +15,10 @@ import (
 	"github.com/cloudwego/eino/components/model"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/luo6667/fantasy-hub/server/internal/ai"
 )
 
-var errVault = errors.New("无法访问 macOS 钥匙串，请解锁并允许 FantasyHub 访问")
+var errVault = &ai.ModelCallError{Kind: "keychain", Message: "无法访问 macOS 钥匙串，请解锁并允许 FantasyHub 访问。"}
 var errStore = errors.New("无法更新模型配置，请刷新后重试")
 var errChanged = errors.New("配置已发生变化，请刷新后重试")
 
@@ -29,11 +31,13 @@ type Profile struct {
 type Stats struct{ Calls, Tokens, Missing int64 }
 type Input struct{ ID, Name, URL, Model, Key, Version string }
 type Manager struct {
-	db       *sql.DB
-	mu       sync.RWMutex
-	vault    func(int, string, string) (string, error)
-	http     *http.Client
-	fallback model.BaseChatModel
+	db            *sql.DB
+	mu            sync.RWMutex
+	vault         func(int, string, string) (string, error)
+	http          *http.Client
+	fallback      model.BaseChatModel
+	activeClient  model.BaseChatModel
+	activeProfile Profile
 }
 
 const ddl = `
@@ -188,8 +192,9 @@ func (m *Manager) change(in Input, remove bool) error {
 	if !p.Tested {
 		return errors.New("请先通过两项连接测试")
 	}
-	if _, err = m.vault(0, p.Secret, ""); err != nil {
-		return errVault
+	client, err := m.liveClient(context.Background(), p)
+	if err != nil {
+		return err
 	}
 	tx, err := m.db.Begin()
 	if err != nil {
@@ -208,6 +213,7 @@ func (m *Manager) change(in Input, remove bool) error {
 	if err != nil || tx.Commit() != nil {
 		return errStore
 	}
+	m.activeProfile, m.activeClient = p, client
 	m.discard(previous)
 	return nil
 }

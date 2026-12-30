@@ -32,7 +32,7 @@ defineExpose({ focus: () => face.value?.focus({ preventScroll: true }) })
         <div>
           <span v-if="source" class="rv-pill rv-card-source" :title="source.title"><FileText :size="14" aria-hidden="true" />{{ source.title }}</span>
           <span v-if="card.heading_path" class="rv-pill">{{ card.heading_path }}</span>
-          <span v-for="tag in card.tags.slice(0, 2)" :key="tag" class="rv-pill rv-tag">{{ tag }}</span>
+          <span v-for="(tag, index) in card.tags" :key="index" class="rv-pill rv-tag">{{ tag }}</span>
         </div>
         <button v-if="card.chunk_id" type="button" class="rv-link" @click="$emit('source')">
           来源定位 <ArrowRight :size="15" aria-hidden="true" />

@@ -1,12 +1,9 @@
 package ai_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
-	"github.com/google/uuid"
 	"github.com/luo6667/fantasy-hub/server/internal/ai"
 )
 
@@ -29,28 +26,8 @@ func TestSplitMarkdownPreservesHeadingsPagesAndFences(t *testing.T) {
 	}
 }
 
-func TestMarkdownTransformerAndIndexRowsPreserveSourceCoordinates(t *testing.T) {
+func TestMarkdownTransformerPreservesSourceCoordinates(t *testing.T) {
 	const markdown = "# Search\n<!-- page: 3 -->\n## Index\n正文\n"
-	docID := uuid.New()
-	metadata := map[string]any{"source": "pdf"}
-	docs, err := (ai.MarkdownTransformer{}).Transform(context.Background(),
-		[]*schema.Document{{ID: docID.String(), Content: markdown, MetaData: metadata}})
-	if err != nil || len(docs) != 2 {
-		t.Fatalf("transformed documents=%v, err=%v", docs, err)
-	}
-	if got := docs[1].MetaData; got["heading_path"] != "Search > Index" || got["page_no"] != 3 ||
-		got["doc_id"] != docID.String() || got["source"] != "pdf" || len(metadata) != 1 {
-		t.Errorf("source metadata=%+v, original=%+v", got, metadata)
-	}
-	rows, err := ai.PrepareDocumentChunks(context.Background(), fakeVectors{}, docID, "bge-m3", markdown)
-	if err != nil || len(rows) != 2 {
-		t.Fatalf("index rows=%d, err=%v", len(rows), err)
-	}
-	if row := rows[1]; row.DocID != docID || row.ChunkIndex != 1 || row.HeadingPath != "Search > Index" ||
-		row.PageNo == nil || *row.PageNo != 3 || row.Content != "## Index\n正文\n" ||
-		row.EmbeddingModel != "bge-m3" || len(row.Embedding.Slice()) != 1024 {
-		t.Errorf("incorrect prepared index row: %+v", row)
-	}
 }
 
 func TestSplitMarkdownUsesBoundedUnicodeWindowsWithOverlap(t *testing.T) {

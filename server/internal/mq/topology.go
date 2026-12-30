@@ -12,9 +12,7 @@ type EventType string
 
 const (
 	BookmarkEnrich EventType = "bookmark.enrich"
-	KBIngest       EventType = "kb.ingest"
-	ReviewExtract  EventType = "review.extract"
-	KBReviewAnswer EventType = "kb.review_answer"
+	ReviewImport   EventType = "review.import"
 	ReportWeekly   EventType = "report.weekly"
 	ReportNotify   EventType = "report.notify"
 	PRSync         EventType = "pr.sync"
@@ -34,9 +32,7 @@ type taskSpec struct {
 
 var taskSpecs = [...]taskSpec{
 	{BookmarkEnrich, 3, []time.Duration{15 * time.Second, 60 * time.Second, 180 * time.Second}},
-	{KBIngest, 2, []time.Duration{30 * time.Second, 120 * time.Second, 300 * time.Second}},
-	{ReviewExtract, 2, []time.Duration{30 * time.Second, 120 * time.Second}},
-	{KBReviewAnswer, 3, []time.Duration{10 * time.Second, 30 * time.Second}},
+	{ReviewImport, 2, []time.Duration{30 * time.Second, 120 * time.Second}},
 	{ReportWeekly, 1, []time.Duration{60 * time.Second, 300 * time.Second}},
 	{ReportNotify, 1, []time.Duration{60 * time.Second, 180 * time.Second, 600 * time.Second}},
 	{PRSync, 1, []time.Duration{30 * time.Second, 120 * time.Second}},

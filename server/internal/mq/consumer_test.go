@@ -103,8 +103,8 @@ func TestConsumeSetsQoSAndAcknowledgesCompletedDuplicates(t *testing.T) {
 		event    mq.EventType
 		prefetch int
 	}{
-		{mq.BookmarkEnrich, 3}, {mq.KBIngest, 2}, {mq.ReviewExtract, 2},
-		{mq.KBReviewAnswer, 3}, {mq.ReportWeekly, 1}, {mq.ReportNotify, 1}, {mq.PRSync, 1},
+		{mq.BookmarkEnrich, 3}, {mq.ReviewImport, 2},
+		{mq.ReportWeekly, 1}, {mq.ReportNotify, 1}, {mq.PRSync, 1},
 	} {
 		t.Run(string(test.event), func(t *testing.T) {
 			message := taskEnvelope(t, test.event)
@@ -216,7 +216,7 @@ func TestConsumeRequeuesIfRetryPublishOrFailureHookFails(t *testing.T) {
 		{"failure hook error", errors.New("invalid task data"), nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			message := taskEnvelope(t, mq.KBIngest)
+			message := taskEnvelope(t, mq.ReviewImport)
 			broker := &fakeBroker{fakePublisher: fakePublisher{result: test.confirm}}
 			broker.deliver(t, message)
 			err := mq.Consume(context.Background(), broker, broker, mq.NewMemoryJobStore(), message.EventType, taskHandler{
@@ -236,7 +236,7 @@ func TestConsumeDeadLettersMalformedAndMisroutedTasks(t *testing.T) {
 	broker.deliveries = append(broker.deliveries, amqp.Delivery{
 		Acknowledger: broker, DeliveryTag: 2, Body: []byte(`{"not":"an envelope"}`),
 	})
-	consumeToEnd(t, broker, mq.NewMemoryJobStore(), mq.KBIngest, taskHandler{
+	consumeToEnd(t, broker, mq.NewMemoryJobStore(), mq.ReviewImport, taskHandler{
 		handle: func(_ context.Context, _ mq.Envelope) error {
 			t.Fatal("invalid task reached the handler")
 			return nil

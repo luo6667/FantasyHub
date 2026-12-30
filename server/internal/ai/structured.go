@@ -29,14 +29,8 @@ type BookmarkInput struct {
 }
 
 type BookmarkEnrichment struct {
-	Summary          string        `json:"summary"`
 	Tags             []string      `json:"tags"`
 	SuggestedPurpose model.Purpose `json:"suggested_purpose"`
-}
-
-type DailyDigest struct {
-	Content    string   `json:"content"`
-	Highlights []string `json:"highlights"`
 }
 
 type StudySource struct {
@@ -78,40 +72,8 @@ type WeeklySummary struct {
 	Recommendations   []Recommendation `json:"recommendations"`
 }
 
-type ReviewSource struct {
-	model.Citation
-	Content string `json:"content"`
-}
-
-type ReviewInput struct {
-	Question string         `json:"question"`
-	Answer   string         `json:"answer"`
-	Sources  []ReviewSource `json:"sources"`
-}
-
-type ReviewWarning struct {
-	Claim    string `json:"claim"`
-	Severity string `json:"severity"`
-}
-
-type ReviewVerdict struct {
-	Score       int             `json:"score"`
-	Consistency string          `json:"consistency"`
-	Warnings    []ReviewWarning `json:"warnings"`
-	Summary     string          `json:"summary"`
-}
-
-type ReviewResult struct {
-	ReviewVerdict
-	CitationVerification
-}
-
 func (s Structured) EnrichBookmark(ctx context.Context, input BookmarkInput) (BookmarkEnrichment, error) {
 	return generateStructure[BookmarkEnrichment](ctx, s.Model, bookmarkSpec, input)
-}
-
-func (s Structured) DigestBookmarks(ctx context.Context, input []BookmarkInput) (DailyDigest, error) {
-	return generateStructure[DailyDigest](ctx, s.Model, dailyDigestSpec, input)
 }
 
 func (s Structured) ExtractCards(ctx context.Context, input []StudySource) (ExtractedCards, error) {
@@ -122,19 +84,6 @@ func (s Structured) ExtractCards(ctx context.Context, input []StudySource) (Extr
 // repository metrics, news, opinions and the reader's interests.
 func (s Structured) SummarizeWeek(ctx context.Context, sources any) (WeeklySummary, error) {
 	return generateStructure[WeeklySummary](ctx, s.Model, weeklySpec, sources)
-}
-
-func (s Structured) JudgeAnswer(ctx context.Context, input ReviewInput) (ReviewResult, error) {
-	citations := make([]model.Citation, 0, len(input.Sources))
-	for _, source := range input.Sources {
-		citations = append(citations, source.Citation)
-	}
-	verification := VerifyCitations(input.Answer, citations)
-	verdict, err := generateStructure[ReviewVerdict](ctx, s.Model, judgeSpec, input)
-	if err != nil {
-		return ReviewResult{}, err
-	}
-	return ReviewResult{ReviewVerdict: verdict, CitationVerification: verification}, nil
 }
 
 type structureSpec struct {
@@ -162,14 +111,11 @@ func enum(values ...string) shape {
 var (
 	textField    = shape{"type": "string"}
 	textList     = array(textField)
-	bookmarkSpec = defineStructure("bookmark", "根据网页资料生成中文摘要、标签和建议用途。资料不足时只陈述可见信息。", object(shape{
-		"summary": textField, "tags": textList, "suggested_purpose": enum("learn", "use", "reference", "interview", "inspire", "tool"),
+	bookmarkSpec = defineStructure("bookmark", "根据网页资料生成标签和建议用途。资料不足时只使用可见信息。", object(shape{
+		"tags": textList, "suggested_purpose": enum("learn", "use", "reference", "interview", "inspire", "tool"),
 	}))
-	dailyDigestSpec = defineStructure("daily_digest", "整理输入的近七天收藏，给出一段简洁总结和可执行建议。", object(shape{
-		"content": textField, "highlights": textList,
-	}))
-	cardsSpec = defineStructure("review_cards", "只基于文档抽取 5 至 15 张复习卡片，每张卡按原样返回其来源的 source_index 和 heading_path。", object(shape{
-		"cards": shape{"type": "array", "minItems": 5, "maxItems": 15, "items": object(shape{
+	cardsSpec = defineStructure("review_cards", "只基于文档提取值得复习的知识点。一个知识点对应一张独立的问答卡，覆盖提供的各章节，合并重复知识点。每张卡按原样返回其来源的 source_index 和 heading_path。", object(shape{
+		"cards": shape{"type": "array", "maxItems": 15, "items": object(shape{
 			"question": textField, "answer": textField, "hint": textField,
 			"source_index": shape{"type": "integer", "minimum": 0}, "difficulty": enum("easy", "medium", "hard"), "heading_path": textField, "tags": textList,
 		})},
@@ -181,11 +127,6 @@ var (
 			"title": textField, "url": shape{"type": "string", "format": "uri", "pattern": "^https?://"},
 			"reason": textField, "tags": textList,
 		})),
-	}))
-	judgeSpec = defineStructure("answer_review", "逐项核对答案是否与编号引用的原文一致，给出 0 到 100 分。依据不足或与原文矛盾时说明具体主张。引用计数由服务端核对。", object(shape{
-		"score": shape{"type": "integer", "minimum": 0, "maximum": 100}, "consistency": enum("pass", "warning", "fail"),
-		"warnings": array(object(shape{"claim": textField, "severity": enum("info", "warning", "error")})),
-		"summary":  textField,
 	}))
 )
 

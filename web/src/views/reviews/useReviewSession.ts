@@ -4,8 +4,8 @@ import { request } from '../../api'
 import { queryText } from '../../router/query'
 import { useWorkbenchEvents } from '../../stores/useWorkbenchEvents'
 import { useWorkbenchStore } from '../../stores/workbench'
-import type { EditReviewCard, ReviewCard, ReviewFilter, ReviewRating, ReviewSource, ReviewStats } from '../../types/reviews'
-import { errorText, ratingLabels, reviewFilters } from './presentation'
+import type { EditReviewCard, ReviewCard, ReviewCategory, ReviewFilter, ReviewOrder, ReviewRating, ReviewSource, ReviewStats } from '../../types/reviews'
+import { errorText, ratingLabels, reviewFilters, sourceCardCount } from './presentation'
 
 export function useReviewSession() {
   const route = useRoute()
@@ -13,10 +13,14 @@ export function useReviewSession() {
   const sources = shallowRef<ReviewSource[]>([])
   const stats = shallowRef<ReviewStats>()
   const queue = shallowRef<ReviewCard[]>([])
-  const sourceId = ref('')
+  const routeSource = () => queryText(route.query.focus) ?? ''
+  const sourceId = ref(routeSource())
   const routeFilter = () => reviewFilters.find((item) => item === queryText(route.query.filter)) ?? 'all'
   const filter = ref<ReviewFilter>(routeFilter())
   const query = ref('')
+  const categories = ref<ReviewCategory[]>([])
+  const order = ref<ReviewOrder>('normal')
+  const randomKeys = shallowRef(new Map<string, number>())
   const cardId = ref('')
   const flipped = ref(false)
   const loading = ref(true)
@@ -25,37 +29,58 @@ export function useReviewSession() {
   const metaError = ref('')
   const actionError = ref('')
   const notice = ref('')
-  const seconds = ref(0)
   const lifetime = new AbortController()
   const sessions = new Map<string, Map<string, ReviewCard>>()
   const done = shallowRef(new Map<string, ReviewCard>())
   let queueRequest: AbortController | undefined
   let metaRequest: AbortController | undefined
-  let timer: ReturnType<typeof setInterval> | undefined
 
-  const term = computed(() => query.value.trim().toLowerCase())
+  const term = ref('')
+  const sourceRevision = ref(0)
+  watch(query, (value, _old, onCleanup) => {
+    const next = value.trim().toLowerCase()
+    if (!next) { term.value = ''; return }
+    const timer = setTimeout(() => { term.value = next }, 500)
+    onCleanup(() => clearTimeout(timer))
+  })
   const scope = computed(() => JSON.stringify([sourceId.value, filter.value]))
   const source = computed(() => sources.value.find(({ doc_id }) => doc_id === sourceId.value))
-  const sourceTitles = computed(() => new Map(sources.value.map(({ doc_id, title }) => [doc_id, title])))
+  const sourceIndex = computed(() => new Map(sources.value.map((item) => [item.doc_id, item])))
 
-  function matches(card: ReviewCard) {
-    const title = sourceTitles.value.get(card.doc_id) ?? ''
-    return !term.value || [title, card.question, card.answer, ...card.tags].some((part) => part.toLowerCase().includes(term.value))
+  function matchesCategories(item?: ReviewSource) {
+    return !categories.value.length || categories.value.some((category) => item?.categories?.includes(category))
   }
 
-  const queueMatches = computed(() => queue.value.filter(matches))
-  const visibleSources = computed(() => {
-    if (!term.value) return sources.value
-    const matchingSources = new Set(queueMatches.value.map(({ doc_id }) => doc_id))
-    return sources.value.filter((item) => matchingSources.has(item.doc_id) || item.title.toLowerCase().includes(term.value))
+  function updateRandomKeys(reshuffle = false) {
+    const keys = reshuffle ? new Map<string, number>() : new Map(randomKeys.value)
+    for (const card of queue.value) {
+      if (!keys.has(card.id)) keys.set(card.id, Math.random())
+    }
+    randomKeys.value = keys
+  }
+
+  function matches(card: ReviewCard) {
+    const sourceItem = sourceIndex.value.get(card.doc_id)
+    return matchesCategories(sourceItem) && (!term.value ||
+      [sourceItem?.title ?? '', card.question, card.answer, ...card.tags].some((part) => part.toLowerCase().includes(term.value)))
+  }
+
+  const queueMatches = computed(() => {
+    const cards = queue.value.filter(matches)
+    if (order.value === 'random') {
+      const keys = randomKeys.value
+      cards.sort((a, b) => (keys.get(a.id) ?? 0) - (keys.get(b.id) ?? 0))
+    }
+    return cards
   })
+  const filteredSources = computed(() =>
+    sources.value.filter((item) => matchesCategories(item) && (filter.value === 'all' || sourceCardCount(item, filter.value) > 0)),
+  )
+  const totalCards = computed(() => filteredSources.value.reduce((sum, item) => sum + sourceCardCount(item, filter.value), 0))
   const remaining = computed(() => queueMatches.value.filter(({ id }) => !done.value.has(id)))
   const current = computed(() => remaining.value.find(({ id }) => id === cardId.value) ?? remaining.value[0])
   const currentSource = computed(() => sources.value.find(({ doc_id }) => doc_id === current.value?.doc_id))
   const completed = computed(() => Array.from(done.value.values()).filter(matches).length)
-  const total = computed(() => completed.value + remaining.value.length)
-  const position = computed(() => completed.value + remaining.value.findIndex(({ id }) => id === current.value?.id) + 1)
-  const elapsed = computed(() => [Math.floor(seconds.value / 60), seconds.value % 60].map((value) => String(value).padStart(2, '0')).join(':'))
 
   async function loadQueue(keep = false) {
     queueRequest?.abort()
@@ -65,7 +90,7 @@ export function useReviewSession() {
     loading.value = true
     if (!keep) queue.value = []
     try {
-      const result = await request('reviewQueue', { doc_id: sourceId.value || undefined, filter: filter.value }, { signal: controller.signal })
+      const result = await request('reviewQueue', { doc_id: sourceId.value || undefined, filter: filter.value, q: term.value || undefined }, { signal: controller.signal })
       if (!controller.signal.aborted) queue.value = result
     } catch (problem) {
       if (!controller.signal.aborted) error.value = errorText(problem, '复习队列加载失败')
@@ -84,8 +109,17 @@ export function useReviewSession() {
       request('reviewStats', undefined, { signal: controller.signal }),
     ])
     if (controller.signal.aborted) return
-    if (newSources.status === 'fulfilled') sources.value = newSources.value
-    else metaError.value = errorText(newSources.reason, '复习来源加载失败')
+    if (newSources.status === 'fulfilled') {
+      const active = new Set(newSources.value.map(({ doc_id }) => doc_id))
+      for (const cards of sessions.values()) {
+        for (const [id, card] of cards) if (!active.has(card.doc_id)) cards.delete(id)
+      }
+      done.value = new Map(sessions.get(scope.value))
+      sources.value = newSources.value
+      if (sourceId.value && !active.has(sourceId.value)) sourceId.value = ''
+    } else {
+      metaError.value = errorText(newSources.reason, '复习来源加载失败')
+    }
     if (newStats.status === 'fulfilled') {
       stats.value = newStats.value
       workbench.setDueCount(newStats.value.today_progress.due_count)
@@ -94,9 +128,11 @@ export function useReviewSession() {
   }
 
   async function refresh() {
+    sourceRevision.value++
     if (!lifetime.signal.aborted) await Promise.all([loadQueue(true), loadMeta()])
   }
 
+  watch(term, () => { void loadQueue() })
   watch(scope, (key) => {
     done.value = sessions.get(key) ?? new Map()
     cardId.value = ''
@@ -105,6 +141,19 @@ export function useReviewSession() {
     actionError.value = ''
     void loadQueue()
   }, { flush: 'sync' })
+  watch([filteredSources, sourceId], ([available, selected]) => {
+    if ((filter.value !== 'all' || categories.value.length) && selected && sources.value.length &&
+      !available.some(({ doc_id }) => doc_id === selected)) {
+      sourceId.value = ''
+    }
+  })
+  watch(queue, () => { if (order.value === 'random') updateRandomKeys() }, { flush: 'sync' })
+  watch(order, (value) => {
+    if (value === 'random') updateRandomKeys(true)
+    cardId.value = ''
+    flipped.value = false
+  }, { flush: 'sync' })
+  watch(routeSource, (value) => { sourceId.value = value })
   watch(routeFilter, (value) => { filter.value = value })
 
   watch(() => current.value?.id, () => { flipped.value = false }, { flush: 'sync' })
@@ -163,13 +212,27 @@ export function useReviewSession() {
         notice.value = '已标记为掌握'
       }
       queue.value = queue.value.map((item) => item.id === updated.id ? updated : item)
+      for (const reviewed of sessions.values()) {
+        if (reviewed.has(updated.id)) reviewed.set(updated.id, updated)
+      }
+      done.value = new Map(sessions.get(scope.value))
       void refresh()
     } finally {
       busy.value = false
     }
   }
 
+  async function removeCard(card: ReviewCard) {
+    await request('deleteReviewCard', card.id, { signal: lifetime.signal })
+    if (lifetime.signal.aborted) return
+    for (const reviewed of sessions.values()) reviewed.delete(card.id)
+    done.value = new Map(sessions.get(scope.value))
+    queue.value = queue.value.filter(({ id }) => id !== card.id)
+    await refresh()
+  }
+
   function restart() {
+    if (order.value === 'random') updateRandomKeys(true)
     sessions.delete(scope.value)
     done.value = new Map()
     cardId.value = ''
@@ -180,24 +243,21 @@ export function useReviewSession() {
   }
 
   onMounted(() => {
-    const start = Date.now()
-    timer = setInterval(() => { seconds.value = Math.floor((Date.now() - start) / 1000) }, 1000)
     void refresh()
   })
   useWorkbenchEvents((event) => {
-    if (event.type === 'review.cards.ready' || event.type === 'kb.doc.status' && event.data.status === 'ready') void refresh()
+    if (event.type === 'review.source.status') void refresh()
   })
 
   onUnmounted(() => {
     lifetime.abort()
     queueRequest?.abort()
     metaRequest?.abort()
-    clearInterval(timer)
   })
 
   return {
-    sources, visibleSources, stats, sourceId, source, currentSource, filter, query,
-    remaining, current, flipped, completed, total, position, elapsed, loading, busy,
-    error, metaError, actionError, notice, refresh, rate, edit, move, restart,
+    sources, filteredSources, sourceRevision, totalCards, stats, sourceId, source, currentSource, filter, query, categories, order,
+    remaining, current, flipped, completed, loading, busy,
+    error, metaError, actionError, notice, refresh, rate, edit, removeCard, move, restart,
   }
 }

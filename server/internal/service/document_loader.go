@@ -7,59 +7,37 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/luo6667/fantasy-hub/server/internal/model"
-	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 )
 
-type FeedFetcher interface {
-	FetchFeed(context.Context, string, string, string) (scraper.Feed, error)
-}
-
-type LoadedDocument struct {
-	Markdown string
-	Feed     *scraper.Feed
-}
-
 type DocumentLoader interface {
-	LoadDocument(context.Context, model.KBDocument, *model.KBRSSFeed) (LoadedDocument, error)
+	LoadDocument(context.Context, model.ReviewDocument) (string, error)
 }
 
 type LocalDocumentLoader struct {
 	ParserURL string
 	HTTP      *http.Client
-	Feeds     FeedFetcher
 }
 
-func (l LocalDocumentLoader) LoadDocument(ctx context.Context, doc model.KBDocument, feed *model.KBRSSFeed) (LoadedDocument, error) {
-	if doc.SourceType == model.SourceTypeRSS {
-		return l.loadRSS(ctx, doc, feed)
-	}
-	if doc.FilePath == "" && (doc.SourceType == model.SourceTypeMarkdown || doc.SourceType == model.SourceTypeWeb) && doc.ContentMarkdown != "" {
-		return LoadedDocument{Markdown: doc.ContentMarkdown}, nil
-	}
-	if doc.FilePath == "" {
-		return LoadedDocument{}, errors.New("document upload path is missing")
-	}
+func (l LocalDocumentLoader) LoadDocument(ctx context.Context, doc model.ReviewDocument) (string, error) {
 	file, err := os.Open(doc.FilePath)
 	if err != nil {
-		return LoadedDocument{}, err
+		return "", err
 	}
 	defer file.Close()
 	switch doc.SourceType {
 	case model.SourceTypeMarkdown:
 		body, err := readDocument(file)
-		return LoadedDocument{Markdown: string(body)}, err
+		return string(body), err
 	case model.SourceTypePDF:
-		markdown, err := l.parsePDF(ctx, doc, file)
-		return LoadedDocument{Markdown: markdown}, err
+		return l.parsePDF(ctx, doc, file)
 	default:
-		return LoadedDocument{}, errors.New("unsupported document type")
+		return "", errors.New("unsupported review document type")
 	}
 }
 
@@ -74,7 +52,7 @@ func readDocument(input io.Reader) ([]byte, error) {
 	return body, nil
 }
 
-func (l LocalDocumentLoader) parsePDF(ctx context.Context, doc model.KBDocument, file io.Reader) (string, error) {
+func (l LocalDocumentLoader) parsePDF(ctx context.Context, doc model.ReviewDocument, file io.Reader) (string, error) {
 	if l.ParserURL == "" {
 		return "", errors.New("PDF parser is unavailable")
 	}
@@ -82,23 +60,11 @@ func (l LocalDocumentLoader) parsePDF(ctx context.Context, doc model.KBDocument,
 	if err != nil {
 		return "", err
 	}
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("file", doc.ID.String()+".pdf")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(l.ParserURL, "/")+"/parse", bytes.NewReader(content))
 	if err != nil {
 		return "", err
 	}
-	if _, err := part.Write(content); err != nil {
-		return "", err
-	}
-	if err := writer.Close(); err != nil {
-		return "", err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(l.ParserURL, "/")+"/parse", &body)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("Content-Type", "application/pdf")
 	client := l.HTTP
 	if client == nil {
 		client = &http.Client{Timeout: 90 * time.Second}
@@ -109,7 +75,7 @@ func (l LocalDocumentLoader) parsePDF(ctx context.Context, doc model.KBDocument,
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("PDF parser HTTP %d", response.StatusCode)
+		return "", fmt.Errorf("PDF 解析失败（HTTP %d）", response.StatusCode)
 	}
 	data, err := readDocument(response.Body)
 	if err != nil {
@@ -139,37 +105,4 @@ func (l LocalDocumentLoader) parsePDF(ctx context.Context, doc model.KBDocument,
 		}
 	}
 	return result.Markdown, nil
-}
-
-func (l LocalDocumentLoader) loadRSS(ctx context.Context, doc model.KBDocument, feed *model.KBRSSFeed) (LoadedDocument, error) {
-	if l.Feeds == nil {
-		return LoadedDocument{}, errors.New("RSS fetcher is unavailable")
-	}
-	var etag, modified string
-	if feed != nil && doc.ContentMarkdown != "" {
-		etag, modified = feed.ETag, feed.LastModified
-	}
-	result, err := l.Feeds.FetchFeed(ctx, doc.SourceURL, etag, modified)
-	if err != nil {
-		return LoadedDocument{}, err
-	}
-	if result.NotModified {
-		return LoadedDocument{Markdown: doc.ContentMarkdown, Feed: &result}, nil
-	}
-	var markdown strings.Builder
-	title := result.Title
-	if title == "" {
-		title = doc.Title
-	}
-	fmt.Fprintf(&markdown, "# %s\n\n", title)
-	for _, entry := range result.Entries[:min(50, len(result.Entries))] {
-		fmt.Fprintf(&markdown, "## %s\n\n", entry.Title)
-		if entry.URL != "" {
-			fmt.Fprintf(&markdown, "来源：%s\n\n", entry.URL)
-		}
-		runes := []rune(entry.Text)
-		markdown.WriteString(string(runes[:min(8000, len(runes))]))
-		markdown.WriteString("\n\n")
-	}
-	return LoadedDocument{Markdown: markdown.String(), Feed: &result}, nil
 }

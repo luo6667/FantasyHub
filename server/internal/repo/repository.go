@@ -26,26 +26,28 @@ type Repository[T any] interface {
 }
 
 type ChunkRepository interface {
-	Repository[model.KBChunk]
-	// ForDocument returns ordered source metadata without vectors. An optional
+	Repository[model.ReviewChunk]
+	// ForDocument returns ordered source passages. An optional
 	// index restricts the result to the source and its immediate neighbours.
-	ForDocument(context.Context, uuid.UUID, *int, int) ([]model.KBChunk, error)
+	ForDocument(context.Context, uuid.UUID, *int, int) ([]model.ReviewChunk, error)
 }
 type Repositories struct {
 	// Transact runs a repository operation atomically. Use the supplied
 	// repositories for all reads and writes within the callback.
 	Transact func(context.Context, func(*Repositories) error) error
 
-	Bookmarks       Repository[model.Bookmark]
-	BookmarkDigests Repository[model.BookmarkDailyDigest]
-	Documents       Repository[model.KBDocument]
-	RSSFeeds        Repository[model.KBRSSFeed]
-	Chunks          ChunkRepository
-	Conversations   Repository[model.KBConversation]
-	Messages        Repository[model.KBMessage]
-	Reports         Repository[model.WeeklyReport]
-	PullRequests    Repository[model.GitHubPR]
-	ReviewCards     Repository[model.ReviewCard]
-	ReviewLogs      Repository[model.ReviewLog]
-	JobRuns         Repository[model.JobRun]
+	Bookmarks            Repository[model.Bookmark]
+	BookmarkCategories   Repository[model.BookmarkCategory]
+	BookmarkTags         Repository[model.BookmarkTag]
+	EnsureBookmarkTags   func(context.Context, []string) error
+	Documents            Repository[model.ReviewDocument]
+	DeleteReviewDocument func(context.Context, uuid.UUID) (model.ReviewDocument, error)
+	Chunks               ChunkRepository
+	Reports              Repository[model.WeeklyReport]
+	PullRequests         Repository[model.GitHubPR]
+	ReviewCards          Repository[model.ReviewCard]
+	ReviewSummaryPage    func(context.Context, string, bool, int, int) (ReviewSummaryPage, error)
+	DeleteReviewCard     func(context.Context, uuid.UUID) error
+	ReviewLogs           Repository[model.ReviewLog]
+	JobRuns              Repository[model.JobRun]
 }

@@ -2,14 +2,12 @@ package repo_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
-	"github.com/pgvector/pgvector-go"
 )
 
 func TestMemoryRepositoryCRUD(t *testing.T) {
@@ -51,40 +49,6 @@ func TestMemoryRepositoryCRUD(t *testing.T) {
 	}
 	if err := bookmarks.Update(ctx, got); !errors.Is(err, repo.ErrNotFound) {
 		t.Fatalf("Update of deleted ID returned %v, want ErrNotFound", err)
-	}
-}
-
-func TestMemoryChunkKeepsIndependentSnapshots(t *testing.T) {
-	ctx := context.Background()
-	chunks := repo.NewMemory().Chunks
-	values := make([]float32, 1024)
-	values[0] = 1.25
-	page := 4
-	chunk := model.KBChunk{
-		DocID:     uuid.New(),
-		PageNo:    &page,
-		Embedding: pgvector.NewVector(values),
-		Metadata:  json.RawMessage(`{"source":"pdf"}`),
-	}
-	if err := chunks.Create(ctx, &chunk); err != nil {
-		t.Fatal(err)
-	}
-	got, err := chunks.Get(ctx, chunk.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got.Embedding.Slice()[0] = -7
-	*got.PageNo = 99
-	got.Metadata[0] = ' '
-	again, err := chunks.Get(ctx, chunk.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v := again.Embedding.Slice(); len(v) != 1024 || v[0] != 1.25 {
-		t.Fatal("stored embedding changed after reading it")
-	}
-	if again.PageNo == nil || *again.PageNo != 4 || string(again.Metadata) != `{"source":"pdf"}` {
-		t.Fatalf("stored page/metadata changed after reading: %+v / %s", again.PageNo, again.Metadata)
 	}
 }
 

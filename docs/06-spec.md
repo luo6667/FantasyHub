@@ -11,7 +11,7 @@
 
 构建一个单用户、桌面端本地优先的个人知识工作台 **Fantasy Hub**，采用统一的奶油编辑风、顶部导航满屏布局，将五个高频工作流整合到同一套系统中：
 
-1. **收藏**：一键收藏链接（网页粘贴 / 浏览器插件），按六大用途分组，自动抓取正文并异步生成摘要、标签、建议用途和近 7 天整理建议。
+1. **收藏**：一键收藏链接（网页粘贴 / 浏览器插件），按自定义分类分组，自动抓取正文并异步生成标签和建议用途。
 2. **知识库**：支持导入 Markdown / PDF / RSS，建立基于 PostgreSQL + `pgvector` 与 CloudWeGo Eino 的混合检索 RAG 问答，回答流式输出、带引用编号并可定位原文，同时异步产出回答质量评审卡片。
 3. **热点周报**：按周在项目内生成 GitHub Trending 增量精选、AI 资讯与观点精选，并结合收藏与技术栈（Go / AI Agent）给出“与我相关推荐”与一键收藏，支持邮件通知。
 4. **PR 监控**：监控本人 GitHub 账号（`luo6667`）的 PR，只提醒他人新反馈与 CI 状态变化，遵守 GitHub API 限流与 ETag 缓存。
@@ -34,7 +34,7 @@
 10. As a user, I want web scraping failures (anti-bot/timeout) to degrade gracefully to URL + title without losing the bookmark, so that my collection stays reliable.
 11. As a user, I want the system to asynchronously generate a summary, tags, and a suggested purpose for each bookmark via an OpenAI-compatible chat model, so that I spend less effort organizing.
 12. As a user, I want to view bookmarks grouped into six purpose cards with per-group counts, AI summaries, search filtering, and sorting by recently updated, so that I can scan my collection at a glance.
-13. As a user, I want an “AI 今日整理” banner summarizing the last 7 days of bookmarking behavior with actionable suggestions, so that I actually revisit what I saved.
+13. As a user, I want to create, rename, reorder, and delete bookmark categories and choose their icons. Deleting a populated category moves its bookmarks to a category I select.
 14. As a user, I want to edit a bookmark’s title, purpose, or tags, re-run AI enrichment, or delete it, so that I can correct AI suggestions anytime.
 
 ### 2. 知识库

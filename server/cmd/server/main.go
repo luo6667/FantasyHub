@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	einomodel "github.com/cloudwego/eino/components/model"
 	"github.com/gin-gonic/gin"
 	"github.com/luo6667/fantasy-hub/server/internal/ai"
 	"github.com/luo6667/fantasy-hub/server/internal/config"
@@ -29,7 +30,7 @@ import (
 
 func main() {
 	check := flag.Bool("check-config", false, "validate configuration and consumer registrations, then exit")
-	workers := flag.Bool("workers", false, "use PostgreSQL, Redis and the seven RabbitMQ consumers")
+	workers := flag.Bool("workers", false, "use PostgreSQL, Redis and the RabbitMQ consumers")
 	flag.Parse()
 	if err := run(*check, *workers); err != nil {
 		log.Fatal(err)
@@ -68,37 +69,29 @@ func run(check, enableWorkers bool) error {
 	defer deps.close()
 	repositories := deps.repositories
 	jobs := service.NewJobDispatcher(repositories.JobRuns, deps.publisher, time.Now)
-	knowledge := service.NewKnowledgeService(repositories, jobs, service.NewDiskDocuments(filepath.Join("data", "uploads")), cfg.AI.Embedding.Model, time.Now)
 	var structured service.WorkerAI
-	var digest service.BookmarkDigester
-	var vectors ai.Vectorizer
-	var chat handler.ChatStreamer
 	var manager *profiles.Manager
-	if cfg.AI.Chat.APIKey != "" || enableWorkers {
-		clients, err := ai.NewClients(ctx, cfg.AI, nil)
+	var generator ai.Generator
+	var fallback einomodel.BaseChatModel
+	if cfg.AI.Chat.APIKey != "" {
+		client, err := ai.NewChatModel(ctx, cfg.AI.Chat, nil)
 		if err != nil {
 			return err
 		}
-		if deps.pool != nil {
-			fallback := clients.Chat
-			if cfg.AI.Chat.APIKey == "" {
-				fallback = nil
-			}
-			manager, err = profiles.New(deps.pool, fallback)
-			if err != nil {
-				return err
-			}
-			clients.Chat = manager
-		}
-		adapter := ai.Structured{Model: clients.Chat}
-		structured, digest, vectors = adapter, adapter, clients.Vectors
-		chat, err = ai.NewRAG(ctx, clients.Vectors, deps.retriever,
-			clients.Rerank, clients.Chat, knowledge, knowledge)
-		if err != nil {
-			return err
-		}
+		generator = client
+		fallback = client
 	}
-	bookmarks := service.NewBookmarkService(repositories, jobs, digest, time.Now)
+	if deps.pool != nil {
+		manager, err = profiles.New(deps.pool, fallback)
+		if err != nil {
+			return err
+		}
+		generator = manager
+	}
+	if generator != nil {
+		structured = ai.Structured{Model: generator}
+	}
+	bookmarks := service.NewBookmarkService(repositories, jobs, time.Now)
 	system := service.NewSystemService(repositories, jobs, deps.reservations, hub, service.SystemOptions{
 		Now: time.Now, PRMonitoringEnabled: strings.TrimSpace(cfg.GitHub.Username) != "",
 		PRSyncStaleAfter: time.Duration(cfg.GitHub.PRSyncStaleMinutes) * time.Minute,
@@ -115,12 +108,12 @@ func run(check, enableWorkers bool) error {
 			return err
 		}
 		feeds := scraper.NewFeedClient(nil)
-		knowledge.SetImportSources(pages, feeds)
+		reviews.EnableImports(service.ReviewImports{Files: service.NewDiskDocuments(filepath.Join("data", "review-uploads")), Jobs: jobs, ParserAvailable: cfg.ParserServiceURL != "", Events: hub})
 		github := service.GitHubMonitor{Client: scraper.NewGitHubClient(cfg.GitHub.Token, deps.etags, nil)}
 		prs.Dates = github
 		registrations = (service.Workers{
-			Repos: repositories, Jobs: jobs, Knowledge: knowledge, AI: structured, Vectors: vectors,
-			Pages: pages, Documents: service.LocalDocumentLoader{ParserURL: cfg.ParserServiceURL, Feeds: feeds},
+			Repos: repositories, Jobs: jobs, AI: structured,
+			Pages: pages, Documents: service.LocalDocumentLoader{ParserURL: cfg.ParserServiceURL},
 			Reports: service.WeeklySources{Trending: scraper.NewTrendingClient(nil), Feeds: feeds},
 			PRs:     github, PROwner: cfg.GitHub.Username, Mailer: notifier.NewSMTPMailer(cfg.SMTP, nil),
 			Events: hub, Now: time.Now,
@@ -130,7 +123,7 @@ func run(check, enableWorkers bool) error {
 		}
 		ledger = service.JobLedger{Runs: repositories.JobRuns, Reservations: deps.reservations, Now: time.Now, Changed: system.BroadcastSyncStatus}
 	}
-	options := []handler.WorkspaceOption{handler.WithKnowledge(knowledge, chat), handler.WithDashboard(reports, prs, reviews)}
+	options := []handler.WorkspaceOption{handler.WithDashboard(reports, prs, reviews)}
 	if manager != nil {
 		options = append(options, manager.Routes)
 	}

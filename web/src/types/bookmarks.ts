@@ -1,7 +1,19 @@
-export const purposes = ['learn', 'use', 'reference', 'interview', 'inspire', 'tool'] as const
-export type Purpose = typeof purposes[number]
+export type Purpose = string
+export interface BookmarkCategoryInput {
+  name: string
+  icon: string
+}
+
+export interface BookmarkCategory extends BookmarkCategoryInput {
+  purpose: Purpose
+}
 export type BookmarkSource = 'web' | 'extension' | 'report'
 export type EnrichStatus = 'pending' | 'running' | 'ready' | 'failed'
+
+export interface BookmarkTag {
+  name: string
+  count: number
+}
 
 export interface Bookmark {
   id: string
@@ -10,7 +22,6 @@ export interface Bookmark {
   domain: string
   purpose: Purpose
   ai_suggested_purpose: Purpose | null
-  summary: string
   scrape_status: 'pending' | 'success' | 'degraded' | 'failed'
   enrich_status: EnrichStatus
   tags: string[]
@@ -31,9 +42,10 @@ export interface BookmarkQuery {
 export interface CreateBookmark {
   url: string
   title?: string
-  purpose?: Purpose
+  purpose: Purpose
   source?: BookmarkSource
   selected_text?: string
+  tags?: string[]
 }
 
 export type EditBookmark = Partial<Pick<Bookmark, 'title' | 'purpose' | 'tags'>>
@@ -43,13 +55,6 @@ export interface BookmarkGroups {
     group_count: number
     total: number
     week_new: number
-    ai_summarized_pct: number
   }
-  groups: { purpose: Purpose; count: number; ai_summary: string; items: Bookmark[] }[]
-}
-
-export interface BookmarkDigest {
-  digest_date: string
-  content: string
-  highlights: string[]
+  groups: (BookmarkCategory & { count: number; items: Bookmark[] })[]
 }

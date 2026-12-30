@@ -1,7 +1,7 @@
 import type { SyncStatus } from '../types/system'
 import { emitMockEvent } from './events'
 import { bookmarks } from './seed-bookmarks'
-import { documents } from './seed-knowledge'
+import { documents } from './reviews'
 import { timestamp } from './utils'
 
 const jobs = new Set<string>()

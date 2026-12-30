@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"slices"
@@ -13,30 +12,13 @@ import (
 	"testing"
 	"time"
 
-	einomodel "github.com/cloudwego/eino/components/model"
-	"github.com/cloudwego/eino/schema"
-	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
-	"github.com/luo6667/fantasy-hub/server/internal/ai"
 	"github.com/luo6667/fantasy-hub/server/internal/handler"
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
-	"github.com/luo6667/fantasy-hub/server/internal/repo"
 	"github.com/luo6667/fantasy-hub/server/internal/service"
 	"github.com/luo6667/fantasy-hub/server/internal/ws"
 )
-
-type workerEinoModel struct{}
-
-func (workerEinoModel) Generate(context.Context, []*schema.Message, ...einomodel.Option) (*schema.Message, error) {
-	return schema.AssistantMessage(`{"score":96,"consistency":"pass","warnings":[],"summary":"引用有效"}`, nil), nil
-}
-
-func (workerEinoModel) Stream(context.Context, []*schema.Message, ...einomodel.Option) (*schema.StreamReader[*schema.Message], error) {
-	return schema.StreamReaderFromArray([]*schema.Message{
-		schema.AssistantMessage("向量是数值序列", nil), schema.AssistantMessage(" [1]。", nil),
-	}), nil
-}
 
 type wireWorkspaceEvent struct {
 	Type string          `json:"type"`
@@ -111,13 +93,12 @@ func expectWorkerEvent(t *testing.T, received <-chan []byte, name, payload strin
 	}
 }
 
-func TestWorkspaceStreamsPublishAllSevenContractEventsFromMockJobs(t *testing.T) {
+func TestWorkspacePublishesContractEventsFromMockJobs(t *testing.T) {
 	ctx := context.Background()
 	w, publisher, ledger := fixtureWorkers()
 	hub := ws.NewHub(nil)
 	t.Cleanup(hub.Close)
 	w.Events = hub
-	w.Knowledge = service.NewKnowledgeService(w.Repos, w.Jobs, service.NewDiskDocuments(t.TempDir()), "bge-m3", w.Now)
 	w.PRs = workerPR{service.ObservedPR{
 		Row: model.GitHubPR{RepoFullName: "example/project", PRNumber: 4, Title: "Improve retrieval",
 			State: model.PRStateOpen, ReviewState: model.PRReviewStateChangesRequested},
@@ -125,20 +106,15 @@ func TestWorkspaceStreamsPublishAllSevenContractEventsFromMockJobs(t *testing.T)
 			{Kind: service.PRActivityChangesRequested, Author: "maintainer", OccurredAt: w.Now().Add(-time.Minute)},
 		},
 	}}
-	bookmarks := service.NewBookmarkService(w.Repos, w.Jobs, nil, w.Now)
+	bookmarks := service.NewBookmarkService(w.Repos, w.Jobs, w.Now)
 	system := service.NewSystemService(w.Repos, w.Jobs, ledger.Reservations, hub, service.SystemOptions{
 		Now: w.Now, PRMonitoringEnabled: true, PRSyncStaleAfter: 15 * time.Minute,
 	})
 	reports := service.NewReportService(w.Repos, w.Jobs, bookmarks, w.Now)
 	prs := service.NewPRService(w.Repos, w.Jobs, w.Now)
 	reviews := service.NewReviewService(w.Repos, w.Now)
-	rag, err := ai.NewRAG(ctx, w.Vectors, repo.MemoryKnowledgeRetriever{Repositories: w.Repos},
-		nil, workerEinoModel{}, w.Knowledge, w.Knowledge)
-	if err != nil {
-		t.Fatal(err)
-	}
 	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub,
-		handler.WithKnowledge(w.Knowledge, rag), handler.WithDashboard(reports, prs, reviews))
+		handler.WithDashboard(reports, prs, reviews))
 	httpServer := httptest.NewServer(router)
 	t.Cleanup(httpServer.Close)
 	received := connectWorkerEvents(t, httpServer.URL)
@@ -155,23 +131,38 @@ func TestWorkspaceStreamsPublishAllSevenContractEventsFromMockJobs(t *testing.T)
 		return message
 	}
 
-	bookmark, err := bookmarks.Create(ctx, service.BookmarkCreate{URL: "https://example.com/rag"})
+	purpose := model.PurposeLearn
+	bookmark, err := bookmarks.Create(ctx, service.BookmarkCreate{URL: "https://example.com/rag", Purpose: &purpose})
 	if err != nil {
 		t.Fatal(err)
 	}
 	consumeNext(mq.BookmarkEnrich)
 	expectWorkerEvent(t, received, "bookmark.ready", fmt.Sprintf(`{"bookmark_id":%q,"status":"ready"}`, bookmark.ID.String()))
 
-	doc, err := w.Knowledge.Upload(ctx, "RAG.md", strings.NewReader("# RAG\n\n向量是数值序列。"))
+	files := service.NewDiskDocuments(t.TempDir())
+	reviews.EnableImports(service.ReviewImports{Files: files, Jobs: w.Jobs})
+	w.Documents = service.LocalDocumentLoader{}
+	categories := []string{"backend", "engineering"}
+	doc, err := reviews.Upload(ctx, "notes.md", strings.NewReader("# Markdown\n\nGo supports goroutines."), categories)
 	if err != nil {
 		t.Fatal(err)
 	}
-	consumeNext(mq.KBIngest)
-	expectWorkerEvent(t, received, "kb.doc.status", fmt.Sprintf(`{"doc_id":%q,"status":"parsing","chunk_count":0}`, doc.ID.String()))
-	expectWorkerEvent(t, received, "kb.doc.status", fmt.Sprintf(`{"doc_id":%q,"status":"embedding","chunk_count":0}`, doc.ID.String()))
-	expectWorkerEvent(t, received, "kb.doc.status", fmt.Sprintf(`{"doc_id":%q,"status":"ready","chunk_count":1}`, doc.ID.String()))
-	consumeNext(mq.ReviewExtract)
-	expectWorkerEvent(t, received, "review.cards.ready", fmt.Sprintf(`{"doc_id":%q}`, doc.ID.String()))
+	consumeNext(mq.ReviewImport)
+	payload := fmt.Sprintf(`{"doc_id":%q}`, doc.DocID.String())
+	expectWorkerEvent(t, received, "review.source.status", payload)
+	expectWorkerEvent(t, received, "review.source.status", payload)
+	sources, err := reviews.Sources(ctx)
+	if err != nil || len(sources) != 1 || !slices.Equal(sources[0].Categories, categories) {
+		t.Fatalf("review source categories after generation: %+v, %v", sources, err)
+	}
+	cards, err := reviews.Queue(ctx, doc.DocID, "")
+	if err != nil || len(cards) != 1 || cards[0].ChunkID == nil {
+		t.Fatalf("generated cards: %+v, %v", cards, err)
+	}
+	excerpt, err := reviews.Excerpt(ctx, *cards[0].ChunkID)
+	if err != nil || excerpt.HeadingPath != "Markdown" || !strings.Contains(excerpt.Content, "goroutines") {
+		t.Fatalf("source: %+v, %v", excerpt, err)
+	}
 
 	startup, err := system.CatchUp(ctx)
 	if err != nil || !slices.Equal(startup.Triggered, []mq.EventType{mq.PRSync, mq.ReportWeekly}) || startup.DueReviewCount != 1 {
@@ -193,46 +184,6 @@ func TestWorkspaceStreamsPublishAllSevenContractEventsFromMockJobs(t *testing.T)
 		t.Fatal("ready report did not deliver an SMTP notification")
 	}
 
-	conversation, err := w.Knowledge.CreateConversation(ctx, service.ConversationCreate{SelectedDocIDs: []uuid.UUID{doc.ID}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := fmt.Sprintf(`{"conversation_id":%q,"question":"向量是什么？"}`, conversation.ID.String())
-	request := httptest.NewRequest(http.MethodPost, "/api/kb/chat/stream", strings.NewReader(body))
-	request.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, request)
-	if rec.Code != http.StatusOK || !rec.Flushed || rec.Header().Get("Content-Type") != "text/event-stream; charset=utf-8" ||
-		rec.Header().Get("Cache-Control") != "no-cache, no-transform" || rec.Header().Get("X-Accel-Buffering") != "no" {
-		t.Fatalf("SSE handshake: HTTP %d, headers %v", rec.Code, rec.Header())
-	}
-	frames := strings.Split(strings.TrimSpace(rec.Body.String()), "\n\n")
-	var eventNames []string
-	var answerID uuid.UUID
-	for _, frame := range frames {
-		name, payload, ok := strings.Cut(frame, "\ndata: ")
-		if !ok || !json.Valid([]byte(payload)) {
-			t.Fatalf("invalid SSE frame %q", frame)
-		}
-		eventNames = append(eventNames, name)
-		if name == "event: done" {
-			var done ai.DoneEvent
-			if err := json.Unmarshal([]byte(payload), &done); err != nil || done.ReviewStatus != model.AnswerReviewStatusPending {
-				t.Fatalf("invalid SSE completion %s", payload)
-			}
-			answerID = done.MessageID
-		}
-	}
-	if !slices.Equal(eventNames, []string{"event: citations", "event: delta", "event: delta", "event: done"}) ||
-		answerID == uuid.Nil {
-		t.Fatalf("unexpected answer stream: %s", rec.Body.String())
-	}
-	if task := consumeNext(mq.KBReviewAnswer); task.JobID != answerID {
-		t.Fatalf("review task ID %s does not match streamed answer ID %s", task.JobID, answerID)
-	}
-	expectWorkerEvent(t, received, "kb.review.ready", fmt.Sprintf(
-		`{"conversation_id":%q,"message_id":%q,"review_result":{"score":96,"consistency":"pass","warnings":[],"summary":"引用有效","citation_total":1,"citation_verified":1}}`,
-		conversation.ID.String(), answerID.String()))
 	if len(publisher.messages) != delivered {
 		t.Fatalf("expected all jobs to be consumed, delivered %d out of %d", delivered, len(publisher.messages))
 	}

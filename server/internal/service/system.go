@@ -68,11 +68,7 @@ func (s *SystemService) SyncStatus(ctx context.Context) (SyncStatus, error) {
 		switch doc.Status {
 		case model.DocStatusReady:
 			input.DocumentsReady++
-			last := doc.UpdatedAt
-			if doc.LastSyncedAt != nil {
-				last = *doc.LastSyncedAt
-			}
-			input.LastSyncedAt = latestTime(input.LastSyncedAt, last)
+			input.LastSyncedAt = latestTime(input.LastSyncedAt, doc.UpdatedAt)
 		case model.DocStatusFailed:
 			input.HasError = true
 		}
@@ -301,7 +297,7 @@ func (s *SystemService) Search(ctx context.Context, query string) (GlobalSearch,
 			}
 		}
 	}
-	slices.SortStableFunc(documents, func(a, b model.KBDocument) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	slices.SortStableFunc(documents, func(a, b model.ReviewDocument) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
 	for _, row := range documents {
 		if matchesQuery(query, row.Title) {
 			out.Documents = append(out.Documents, SearchDocument{row.ID, row.Title, row.SourceType})

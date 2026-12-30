@@ -6,7 +6,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/luo6667/fantasy-hub/server/internal/ai"
 	"github.com/luo6667/fantasy-hub/server/internal/config"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
@@ -18,7 +17,6 @@ type dependencies struct {
 	pool         *sql.DB
 	repositories *repo.Repositories
 	reservations repo.Reservations
-	retriever    ai.HybridRetriever
 	broker       *mq.RabbitMQ
 	publisher    mq.Publisher
 	etags        scraper.ETagCache
@@ -29,14 +27,21 @@ func buildDependencies(ctx context.Context, cfg config.Config, connected bool) (
 	if !connected {
 		repositories := repo.NewMemory()
 		return dependencies{
-			repositories: repositories, reservations: repo.NewMemoryReservations(time.Now),
-			retriever: repo.MemoryKnowledgeRetriever{EmbeddingModel: cfg.AI.Embedding.Model, Repositories: repositories}, close: func() {},
+			repositories: repositories, reservations: repo.NewMemoryReservations(time.Now), close: func() {},
 		}, nil
 	}
 	openCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	db, pool, err := repo.OpenPostgres(openCtx, cfg.Postgres)
 	if err != nil {
+		return dependencies{}, err
+	}
+	if err := repo.MigrateBookmarks(openCtx, db); err != nil {
+		_ = pool.Close()
+		return dependencies{}, err
+	}
+	if err := repo.MigrateReviewDocuments(openCtx, db); err != nil {
+		_ = pool.Close()
 		return dependencies{}, err
 	}
 	cache := redis.NewClient(&redis.Options{
@@ -56,8 +61,7 @@ func buildDependencies(ctx context.Context, cfg config.Config, connected bool) (
 	}
 	return dependencies{
 		pool: pool, repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache},
-		retriever: repo.PostgresKnowledgeRetriever{EmbeddingModel: cfg.AI.Embedding.Model, DB: db}, broker: broker, publisher: broker,
-		etags: scraper.RedisETagCache{Client: cache},
+		broker: broker, publisher: broker, etags: scraper.RedisETagCache{Client: cache},
 		close: func() {
 			_ = broker.Close()
 			_ = cache.Close()

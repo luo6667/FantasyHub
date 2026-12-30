@@ -1,7 +1,10 @@
 import type { RestInput } from '../types/rest'
-import type { MasteryState, ReviewCard, ReviewQueueQuery, ReviewRating, ReviewSchedule, ReviewStats } from '../types/reviews'
-import { documents, reviewCards, reviewRecords } from './seed-knowledge'
+import type { MasteryState, ReviewCard, ReviewQueueQuery, ReviewRating, ReviewRecord, ReviewSchedule, ReviewSource, ReviewStats } from '../types/reviews'
 import { dayMs, findItem, invalid, timestamp } from './utils'
+
+export const documents: ReviewSource[] = []
+const reviewCards: ReviewCard[] = []
+const reviewRecords: ReviewRecord[] = []
 
 const daysForRating: Record<ReviewRating, number> = { forgot: 1, vague: 3, remembered: 7 }
 const stateForRating: Record<ReviewRating, MasteryState> = { forgot: 'fading', vague: 'learning', remembered: 'mastered' }
@@ -17,13 +20,36 @@ function cardById(id: string) {
 }
 
 export const reviewHandlers = {
-  reviewSources() {
-    return documents.flatMap(({ id, title, source_type, status, file_size_bytes }) => {
-      const cards = reviewCards.filter((card) => card.doc_id === id)
-      if (!cards.length) return []
-      return [{ doc_id: id, title, source_type, status, file_size_bytes, card_count: cards.length, due_count: cards.filter(isDue).length }]
-    })
+  reviewSources() { return documents },
+  deleteReviewSource(id: string) {
+    const document = findItem(documents, (item) => item.doc_id === id, '复习资料')
+    documents.splice(documents.indexOf(document), 1)
+    const ids = new Set(reviewCards.filter((card) => card.doc_id === id).map((card) => card.id))
+    for (let index = reviewCards.length - 1; index >= 0; index--) {
+      if (ids.has(reviewCards[index].id)) reviewCards.splice(index, 1)
+    }
+    for (let index = reviewRecords.length - 1; index >= 0; index--) {
+      if (ids.has(reviewRecords[index].card_id)) reviewRecords.splice(index, 1)
+    }
+    return null
   },
+  setReviewCategories({ id, body }: RestInput<'setReviewCategories'>) {
+    const source = findItem(documents, (item) => item.doc_id === id, '复习资料')
+    source.categories = [...new Set(body.categories)]
+    return null
+  },
+  deleteReviewCard(id: string) {
+    const card = cardById(id)
+    reviewCards.splice(reviewCards.indexOf(card), 1)
+    for (let index = reviewRecords.length - 1; index >= 0; index--) {
+      if (reviewRecords[index].card_id === id) reviewRecords.splice(index, 1)
+    }
+    return null
+  },
+  uploadReviewSource() { return invalid('导入复习资料需要连接后端服务') },
+  retryReviewSource() { return invalid('重试生成需要连接后端服务') },
+  reviewPoints() { return [] },
+  reviewExcerpt() { return invalid('原文片段不存在') },
   reviewQueue(query?: ReviewQueueQuery | void) {
     const { doc_id, filter = 'all' } = query ?? {}
     if (!['all', 'due', 'learning', 'mastered'].includes(filter)) invalid('复习筛选条件无效')
@@ -53,6 +79,7 @@ export const reviewHandlers = {
     if (body.answer !== undefined && !body.answer.trim()) invalid('答案不能为空')
     if (body.question !== undefined) card.question = body.question.trim()
     if (body.answer !== undefined) card.answer = body.answer.trim()
+    if (body.tags !== undefined) card.tags = [...new Set(body.tags.map((tag) => tag.trim()).filter(Boolean))]
     if (body.mastery_state === 'mastered') {
       card.mastery_state = 'mastered'
       card.interval_days = 7
@@ -73,7 +100,7 @@ export const reviewHandlers = {
       ],
       recent_reviews: reviewRecords.slice(0, 8),
       today_progress: {
-        reviewed_count: reviewRecords.filter(({ reviewed_at }) => Date.parse(reviewed_at) >= startOfDay).length,
+        reviewed_count: new Set(reviewRecords.filter(({ reviewed_at }) => Date.parse(reviewed_at) >= startOfDay).map(({ card_id }) => card_id)).size,
         due_count: dueReviewCount(),
       },
     }

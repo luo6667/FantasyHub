@@ -13,7 +13,6 @@ import (
 
 	"github.com/cloudwego/eino/schema"
 	"github.com/google/uuid"
-	"github.com/luo6667/fantasy-hub/server/internal/ai"
 	"github.com/luo6667/fantasy-hub/server/internal/config"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
 )
@@ -89,6 +88,7 @@ func TestProfilesPostgres(t *testing.T) {
 	}))
 	defer ts.Close()
 	secrets := map[string]string{}
+	reads := 0
 	makeManager := func() *Manager {
 		m, e := New(db, nil)
 		if e != nil {
@@ -102,6 +102,7 @@ func TestProfilesPostgres(t *testing.T) {
 			case 2:
 				delete(secrets, id)
 			case 0:
+				reads++
 				if secrets[id] == "" {
 					return "", errVault
 				}
@@ -154,9 +155,13 @@ func TestProfilesPostgres(t *testing.T) {
 	if m.change(a, false) != nil {
 		t.Fatal("activate")
 	}
+	readsBeforeStream := reads
 	sr, e := m.Stream(ctx, []*schema.Message{schema.UserMessage("hello")})
 	if e != nil {
 		t.Fatal(e)
+	}
+	if reads != readsBeforeStream {
+		t.Fatal("active model accessed the Keychain again")
 	}
 	if e = m.change(b, false); e != nil {
 		t.Fatal(e)
@@ -193,41 +198,18 @@ func TestProfilesPostgres(t *testing.T) {
 	if e != nil || result.JSON || m.change(bad, false) == nil || !get(b.ID).Changed || get(b.ID).Total.Missing != 1 {
 		t.Fatal("failed test isolation", e, result, get(b.ID).Total)
 	}
+	readsBeforeGenerate := reads
 	msg, e := m.Generate(ctx, []*schema.Message{schema.UserMessage("hello")})
 	if e != nil || !strings.Contains(msg.Content, "true") {
 		t.Fatal("live version lost")
 	}
-	if doc := os.Getenv("FH_TEST_DOC"); doc != "" {
-		if os.Getenv("FH_TEST_MARKER") == "" || cfg.AI.Embedding.BaseURL != "http://127.0.0.1:11434/v1" {
-			t.Fatal("requires marker and local embedding")
-		}
-		live, pool, e := repo.OpenPostgres(ctx, cfg.Postgres)
-		if e != nil {
-			t.Fatal("database unavailable")
-		}
-		defer pool.Close()
-		clients, e := ai.NewClients(ctx, cfg.AI, nil)
-		if e != nil {
-			t.Fatal("client setup")
-		}
-		sink := &capture{}
-		rag, e := ai.NewRAG(ctx, clients.Vectors, repo.PostgresKnowledgeRetriever{DB: live, EmbeddingModel: cfg.AI.Embedding.Model}, nil, m, sink, sink)
-		if e != nil {
-			t.Fatal(e)
-		}
-		docID := uuid.MustParse(doc)
-		e = rag.Stream(ctx, ai.RAGRequest{ConversationID: uuid.New(), SelectedDocIDs: []uuid.UUID{docID}, Question: "星港试验站的临时验收编号是什么？"}, func(ai.RAGEvent) error { return nil })
-		if e != nil || sink.turn.Assistant.Content != "OK" || len(sink.turn.Assistant.Citations) == 0 || sink.turn.Assistant.Citations[0].DocID != docID {
-			t.Fatal("RAG integration failed", e)
-		}
-		t.Log("local embedding, selected document citation, prompt and simulated SSE response verified")
+	if reads != readsBeforeGenerate+1 {
+		t.Fatal("first request after restart must load the active credential once")
+	}
+	if _, _, err := m.current(ctx); err != nil || reads != readsBeforeGenerate+1 {
+		t.Fatal("subsequent requests must reuse the authorized client", err)
 	}
 	if m.change(a, true) != nil || len(secrets) != 1 {
 		t.Fatal("delete")
 	}
 }
-
-type capture struct{ turn ai.AnswerTurn }
-
-func (c *capture) SaveTurn(_ context.Context, t ai.AnswerTurn) error  { c.turn = t; return nil }
-func (c *capture) EnqueueReview(context.Context, ai.ReviewTask) error { return nil }

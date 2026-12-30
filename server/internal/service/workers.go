@@ -17,7 +17,6 @@ import (
 )
 
 type WorkerAI interface {
-	ai.ReviewJudge
 	EnrichBookmark(context.Context, ai.BookmarkInput) (ai.BookmarkEnrichment, error)
 	ExtractCards(context.Context, []ai.StudySource) (ai.ExtractedCards, error)
 	SummarizeWeek(context.Context, any) (ai.WeeklySummary, error)
@@ -35,9 +34,7 @@ type ReportMailer interface {
 type Workers struct {
 	Repos     *repo.Repositories
 	Jobs      *JobDispatcher
-	Knowledge *KnowledgeService
 	AI        WorkerAI
-	Vectors   ai.Vectorizer
 	Pages     PageFetcher
 	Documents DocumentLoader
 	Reports   ReportSource
@@ -49,12 +46,9 @@ type Workers struct {
 }
 
 func (w Workers) Registrations() []mq.Registration {
-	review := ai.ReviewWorker{Store: w.Knowledge, Judge: w.AI, Notifier: reviewEvents{w.Events}}
 	return []mq.Registration{
 		{Event: mq.BookmarkEnrich, Handler: workerHandler{w.enrichBookmark, w.failBookmark}},
-		{Event: mq.KBIngest, Handler: workerHandler{w.ingestDocument, w.failDocument}},
-		{Event: mq.ReviewExtract, Handler: workerHandler{w.extractCards, nil}},
-		{Event: mq.KBReviewAnswer, Handler: workerHandler{review.Handle, review.Failed}},
+		{Event: mq.ReviewImport, Handler: workerHandler{w.importReviewDocument, w.failReviewDocument}},
 		{Event: mq.ReportWeekly, Handler: workerHandler{w.generateReport, w.failReport}},
 		{Event: mq.ReportNotify, Handler: workerHandler{w.notifyReport, nil}},
 		{Event: mq.PRSync, Handler: workerHandler{w.syncPRs, nil}},
@@ -79,16 +73,6 @@ func (h workerHandler) Failed(ctx context.Context, message mq.Envelope, cause er
 	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return h.failed(bounded, message, cause)
-}
-
-type reviewEvents struct{ events Broadcaster }
-
-func (n reviewEvents) NotifyReviewReady(_ context.Context, event ai.ReviewReady) error {
-	if n.events == nil {
-		return nil
-	}
-	_, err := n.events.Broadcast(ws.KBReviewReady, event)
-	return err
 }
 
 func (w Workers) broadcast(event ws.EventType, value any) {

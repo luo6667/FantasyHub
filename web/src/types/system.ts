@@ -15,7 +15,7 @@ export interface CatchUpResult {
 
 export interface GlobalSearch {
   bookmarks: { id: string; title: string; url: string }[]
-  documents: { id: string; title: string; source_type: 'markdown' | 'pdf' | 'rss' | 'web' }[]
+  documents: { id: string; title: string; source_type: 'markdown' | 'pdf' }[]
   prs: { id: string; title: string; repo_full_name: string; url: string }[]
 }
 
