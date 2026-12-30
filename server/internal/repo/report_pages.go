@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
+	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"gorm.io/gorm"
 )
 
@@ -14,6 +15,13 @@ type ReportItem struct {
 }
 
 const aiReportTag = `\m(ai|ml|agent|rag)\M|本地模型|多模态|视觉`
+
+func (p *PostgresPages) ReportTrendingHistory(ctx context.Context, issue string) ([]model.WeeklyReport, error) {
+	var rows []model.WeeklyReport
+	err := p.db.WithContext(ctx).Select("issue_key", "status", "trending_repos").
+		Where("issue_key <= ?", issue).Find(&rows).Error
+	return rows, err
+}
 
 func (p *PostgresPages) ReportItems(ctx context.Context, issue, language string, page PageRequest) (Page[ReportItem], error) {
 	db := p.db.WithContext(ctx)

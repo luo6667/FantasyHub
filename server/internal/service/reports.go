@@ -103,6 +103,70 @@ func reportIssue(row model.WeeklyReport) ReportIssue {
 	return ReportIssue{row.IssueKey, row.IssueNo, row.PeriodStart.Format(time.DateOnly), row.PeriodEnd.Format(time.DateOnly), row.Status}
 }
 
+type TrendingStreak struct {
+	Name  string `json:"name"`
+	URL   string `json:"url"`
+	Weeks int    `json:"weeks"`
+}
+
+func (s *ReportService) TrendingStreaks(ctx context.Context, issue string) ([]TrendingStreak, error) {
+	start, _, err := issuePeriod(issue, time.UTC)
+	if err != nil {
+		return nil, err
+	}
+	var history []model.WeeklyReport
+	if s.repos.Pages != nil {
+		history, err = s.repos.Pages.ReportTrendingHistory(ctx, issue)
+	} else {
+		history, err = s.repos.Reports.List(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	byIssue := make(map[string]model.WeeklyReport, len(history))
+	for _, row := range history {
+		byIssue[row.IssueKey] = row
+	}
+	if _, exists := byIssue[issue]; !exists {
+		return nil, repo.ErrNotFound
+	}
+	streaks := []TrendingStreak{}
+	seen := map[string]int{}
+	for week := 1; ; week++ {
+		year, number := start.AddDate(0, 0, -7*(week-1)).ISOWeek()
+		row := byIssue[fmt.Sprintf("%04d-W%02d", year, number)]
+		if row.Status != model.ReportStatusReady || len(row.TrendingRepos) == 0 {
+			break
+		}
+		var projects []TrendingRepo
+		if err := json.Unmarshal(row.TrendingRepos, &projects); err != nil {
+			return nil, fmt.Errorf("decode weekly trending history: %w", err)
+		}
+		continued := false
+		for _, project := range projects {
+			key := strings.ToLower(strings.TrimRight(strings.TrimSpace(project.URL), "/"))
+			if key == "" {
+				continue
+			}
+			index, exists := seen[key]
+			if week == 1 && !exists {
+				seen[key] = len(streaks)
+				streaks = append(streaks, TrendingStreak{project.Name, project.URL, 1})
+				continued = true
+			} else if exists && streaks[index].Weeks == week-1 {
+				streaks[index].Weeks = week
+				continued = true
+			}
+		}
+		if !continued {
+			break
+		}
+	}
+	streaks = slices.DeleteFunc(streaks, func(streak TrendingStreak) bool { return streak.Weeks < 2 })
+	slices.SortStableFunc(streaks, func(a, b TrendingStreak) int { return b.Weeks - a.Weeks })
+	return streaks[:min(len(streaks), 5)], nil
+}
+
 func (s *ReportService) Get(ctx context.Context, issue string) (ReportView, error) {
 	if issue != "" {
 		if _, _, err := issuePeriod(issue, s.now().Location()); err != nil {

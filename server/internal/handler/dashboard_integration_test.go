@@ -55,6 +55,21 @@ func TestDashboardEmptyListsUseContractArrays(t *testing.T) {
 	}
 }
 
+func TestTrendingStreaksStopAtMissingWeeks(t *testing.T) {
+	f := newDashboardFixture(t)
+	for _, entry := range []struct{ issue, projects string }{
+		{"2027-W01", `[{"name":"sample/regular","url":"https://github.com/sample/regular"},{"name":"sample/returning","url":"https://github.com/sample/returning"}]`},
+		{"2026-W53", `[{"name":"sample/regular","url":"https://github.com/sample/regular/"}]`},
+		{"2026-W51", `[{"name":"sample/regular","url":"https://github.com/sample/regular"},{"name":"sample/returning","url":"https://github.com/sample/returning"}]`},
+	} {
+		saveRow(t, f.repos.Reports, model.WeeklyReport{
+			IssueKey: entry.issue, Status: model.ReportStatusReady, TrendingRepos: json.RawMessage(entry.projects),
+		})
+	}
+	rec := callWorkspace(f.router, http.MethodGet, "/api/reports/2027-W01/streaks", "")
+	assertJSON(t, rec, `{"code":0,"data":[{"name":"sample/regular","url":"https://github.com/sample/regular","weeks":2}],"msg":"ok"}`)
+}
+
 func TestWeeklyReportRoutes(t *testing.T) {
 	f := newDashboardFixture(t)
 	saveRow(t, f.repos.Reports, model.WeeklyReport{

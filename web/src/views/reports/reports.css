@@ -263,6 +263,15 @@
 .report-keyword-scroll { max-height: 7.25rem; overflow: auto; }
 .report-keyword-plot { margin-top: 0.21rem; width: 100%; }
 
+.report-streaks { padding: 0.65rem 0.8rem; }
+.report-streaks h2 { display: flex; align-items: center; gap: 0.35rem; color: var(--color-ink); font-size: 0.95rem; font-weight: 720; }
+.report-streaks h2 svg { color: var(--color-accent); }
+.report-streaks ul { margin-top: 0.3rem; }
+.report-streaks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding-block: 0.45rem; font-size: 0.8rem; }
+.report-streaks li + li { border-top: 1px solid var(--color-line); }
+.report-streaks li a, .report-streaks li > span:first-child { overflow-wrap: anywhere; }
+.report-streaks li a:hover { color: var(--color-accent-text); }
+.report-streak-weeks { border-radius: var(--radius-pill); padding: 0.12rem 0.44rem; background: var(--color-wash); color: var(--color-muted); font-size: 0.7rem; white-space: nowrap; }
 
 
 

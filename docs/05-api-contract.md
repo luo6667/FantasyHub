@@ -60,6 +60,7 @@
 | --- | --- | --- |
 | `GET` | `/api/reports` | 往期周报列表（`issue_key`, `issue_no`, `period_start`, `period_end`, `status`） |
 | `GET` | `/api/reports/:issue_key` | 按期号查看周报（如 `2026-W52`） |
+| `GET` | `/api/reports/:issue_key/streaks` | 截至选中周报连续至少两周上榜的 GitHub 项目，最多 5 条 |
 | `GET` | `/api/reports/trending` | GitHub 热门项目，传入 `period=weekly\|monthly`、`page`，可选 `page_size`、`q`、`language`，周榜可传 `issue` 读取对应周报的点评 |
 | `POST` | `/api/reports/generate` | 手动触发生成本周周报（投递 MQ `report.weekly`） |
 

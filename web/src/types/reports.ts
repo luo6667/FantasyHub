@@ -27,6 +27,12 @@ export interface TrendingRepo {
   sparkline: number[]
 }
 
+export interface TrendingStreak {
+  name: string
+  url: string
+  weeks: number
+}
+
 export interface WeeklyReport extends ReportIssue {
   ai_summary: string
   project_languages?: string[]

@@ -46,7 +46,7 @@ func TestPostgresListPagesAndReviewRounds(t *testing.T) {
 	exec(`INSERT INTO bookmark_tags (name) VALUES ('unused')`)
 	exec(`INSERT INTO weekly_reports (issue_key, issue_no, period_start, period_end, status, trending_repos)
 		SELECT '2026-W' || lpad(n::text, 2, '0'), n, '2026-01-01', '2026-01-07', 'ready',
-		'[{"name":"First","lang":"Go","delta_stars":100,"tags":["misc"]},{"name":"Last %_","lang":"Rust","delta_stars":30,"tags":["AI agent"]}]'
+		'[{"name":"First","url":"https://github.com/test/first","lang":"Go","delta_stars":100,"tags":["misc"]},{"name":"Last %_","url":"https://github.com/test/last","lang":"Rust","delta_stars":30,"tags":["AI agent"]}]'
 		FROM generate_series(1,10) n`)
 
 	repositories := repo.NewPostgres(db)
@@ -121,6 +121,11 @@ func TestPostgresListPagesAndReviewRounds(t *testing.T) {
 		requirePageQuery(t, err)
 		if trends.Total != 1 || trends.Items[0].Rank != 2 || trends.Items[0].Item.Name != "Last %_" {
 			t.Fatalf("unexpected trends: %+v", trends)
+		}
+		streaks, err := reports.TrendingStreaks(ctx, "2026-W10")
+		requirePageQuery(t, err)
+		if len(streaks) != 2 || streaks[0].Weeks != 10 || streaks[1].Weeks != 10 {
+			t.Fatalf("unexpected streaks: %+v", streaks)
 		}
 	})
 

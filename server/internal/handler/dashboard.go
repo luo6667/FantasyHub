@@ -43,6 +43,10 @@ func registerReports(routes *gin.RouterGroup, reports *service.ReportService) {
 	routes.GET("/:issue_key", func(c *gin.Context) {
 		reportDetail(c, reports, c.Param("issue_key"))
 	})
+	routes.GET("/:issue_key/streaks", func(c *gin.Context) {
+		streaks, err := reports.TrendingStreaks(c.Request.Context(), c.Param("issue_key"))
+		serviceResponse(c, streaks, err)
+	})
 	routes.GET("/:issue_key/trending", func(c *gin.Context) {
 		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.RankedTrend], bool, error) {
 			return reports.TrendPage(c.Request.Context(), c.Param("issue_key"), c.Query("language"), page)

@@ -6,6 +6,7 @@ import type { ReportIssue, ReportMetrics, WeeklyReport } from '../../types/repor
 import { compactCount, githubMark } from './presentation'
 import ReportKeywords from './ReportKeywords.vue'
 import ReportSparkline from './ReportSparkline.vue'
+import ReportStreaks from './ReportStreaks.vue'
 
 const props = defineProps<{ report?: WeeklyReport; issues: ReportIssue[] }>()
 defineEmits<{ summary: [] }>()
@@ -63,5 +64,6 @@ function change(type: Metric) {
       </div>
     </section>
     <ReportKeywords v-if="report" class="report-panel" :keywords="report.keyword_trends" />
+    <ReportStreaks v-if="report" :report="report" />
   </aside>
 </template>

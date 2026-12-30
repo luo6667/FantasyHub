@@ -1,5 +1,5 @@
 import type { Bookmark, BookmarkCategory, BookmarkCategoryInput, BookmarkGroups, BookmarkQuery, BookmarkTag, CreateBookmark, EditBookmark } from './bookmarks'
-import type { ReportIssue, WeeklyReport, TrendingRepo } from './reports'
+import type { ReportIssue, WeeklyReport, TrendingRepo, TrendingStreak } from './reports'
 import type {
   EditReviewCard, ReviewCard, ReviewCategory, ReviewExcerpt, ReviewQueueQuery, ReviewRound, ReviewRoundQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
 } from './reviews'
@@ -29,6 +29,7 @@ export interface RestOperations {
   bookmarkPage: Operation<PageQuery & BookmarkQuery, ListPage<Bookmark>>
   bookmarkTagPage: Operation<PageQuery, ListPage<BookmarkTag>>
   reportDetail: Operation<string, WeeklyReport>
+  reportStreaks: Operation<string, TrendingStreak[]>
   trendingPage: Operation<PageQuery & { issue: string; language: string }, ListPage<{ item: TrendingRepo; rank: number }>>
   liveTrendingPage: Operation<PageQuery & { period: TrendingPeriod; issue?: string; language: string }, LiveTrendingPage>
   reportPage: Operation<PageQuery, ListPage<ReportIssue>>

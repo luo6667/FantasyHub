@@ -11,6 +11,7 @@ export const routes: Routes = {
   bookmarkPage: (params) => ({ method: 'GET', url: '/bookmarks', params }),
   bookmarkTagPage: (params) => ({ method: 'GET', url: '/bookmarks/tags', params }),
   reportDetail: (issue) => ({ method: 'GET', url: byId('/reports', issue || 'latest'), params: { compact: true } }),
+  reportStreaks: (issue) => ({ method: 'GET', url: byId('/reports', issue, '/streaks') }),
   trendingPage: ({ issue, ...params }) => ({ method: 'GET', url: byId('/reports', issue, '/trending'), params }),
   liveTrendingPage: (params) => ({ method: 'GET', url: '/reports/trending', params }),
   reportPage: (params) => ({ method: 'GET', url: '/reports', params }),
