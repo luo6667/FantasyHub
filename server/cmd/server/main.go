@@ -57,6 +57,12 @@ func run(check, enableWorkers bool) error {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	listener, err := net.Listen("tcp", cfg.Server.Address())
+	if err != nil {
+		return fmt.Errorf("start HTTP server on %s: %w", cfg.Server.Address(), err)
+	}
+	defer listener.Close()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	hub := ws.NewHub(cfg.Server.CORSOrigins)
@@ -67,6 +73,28 @@ func run(check, enableWorkers bool) error {
 		return err
 	}
 	defer deps.close()
+	var startupDone, consumersDone <-chan struct{}
+	defer func() {
+		stop()
+		if deps.broker != nil {
+			if err := deps.broker.Close(); err != nil {
+				log.Printf("close RabbitMQ: %v", err)
+			}
+		}
+		timeout := time.NewTimer(3 * time.Second)
+		defer timeout.Stop()
+		for startupDone != nil || consumersDone != nil {
+			select {
+			case <-startupDone:
+				startupDone = nil
+			case <-consumersDone:
+				consumersDone = nil
+			case <-timeout.C:
+				log.Print("timed out waiting for background jobs to stop")
+				return
+			}
+		}
+	}()
 	repositories := deps.repositories
 	jobs := service.NewJobDispatcher(repositories.JobRuns, deps.publisher, time.Now)
 	var structured service.WorkerAI
@@ -134,12 +162,9 @@ func run(check, enableWorkers bool) error {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	listener, err := net.Listen("tcp", server.Addr)
-	if err != nil {
-		return err
-	}
 	if deps.broker != nil {
 		done := make(chan struct{})
+		consumersDone = done
 		go func() {
 			defer close(done)
 			err := mq.RunConsumers(ctx, deps.broker, ledger, registrations, func(event mq.EventType, err error) {
@@ -149,22 +174,15 @@ func run(check, enableWorkers bool) error {
 				log.Printf("run consumers: %v", err)
 			}
 		}()
-		defer func() {
-			stop()
-			<-done
-		}()
 	}
 	log.Printf("Fantasy Hub listening on http://%s", listener.Addr())
-	startupDone := make(chan struct{})
+	startupFinished := make(chan struct{})
+	startupDone = startupFinished
 	go func() {
-		defer close(startupDone)
+		defer close(startupFinished)
 		if err := runStartupTasks(ctx, jobs, system); err != nil && ctx.Err() == nil {
 			log.Printf("startup catch-up: %v", err)
 		}
-	}()
-	defer func() {
-		stop()
-		<-startupDone
 	}()
 	done := make(chan struct{})
 	go func() {

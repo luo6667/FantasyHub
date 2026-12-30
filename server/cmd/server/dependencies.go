@@ -63,7 +63,6 @@ func buildDependencies(ctx context.Context, cfg config.Config, connected bool) (
 		pool: pool, repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache},
 		broker: broker, publisher: broker, etags: scraper.RedisETagCache{Client: cache},
 		close: func() {
-			_ = broker.Close()
 			_ = cache.Close()
 			_ = pool.Close()
 		},

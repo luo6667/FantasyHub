@@ -1,0 +1,8 @@
+[[configurations]]
+id = "zsk:server-dev"
+name = "Fantasy Hub 后端"
+kind = "shell"
+command = "/bin/bash"
+args = ["dev.sh"]
+cwd = "."
+allow-parallel = false

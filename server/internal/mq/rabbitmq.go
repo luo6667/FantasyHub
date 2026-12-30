@@ -41,7 +41,22 @@ func initializeTopology(conn *amqp.Connection) error {
 }
 
 func (b *RabbitMQ) Close() error {
-	return b.conn.Close()
+	deadline := time.Now().Add(3 * time.Second)
+	closed := make(chan error, 1)
+	// CloseDeadline bounds the handshake. An ongoing reconnect can still
+	// hold the connection lock, so also bound how long shutdown waits.
+	go func() { closed <- b.conn.CloseDeadline(deadline) }()
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case err := <-closed:
+		if errors.Is(err, amqp.ErrClosed) {
+			return nil
+		}
+		return err
+	case <-timer.C:
+		return context.DeadlineExceeded
+	}
 }
 
 func (b *RabbitMQ) Consume(ctx context.Context, jobs JobStore, event EventType, handler Handler) error {
