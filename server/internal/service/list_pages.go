@@ -48,7 +48,7 @@ func (s *ReportService) TrendPage(ctx context.Context, issue, language string, p
 	if s.repos.Pages == nil {
 		return repo.Page[RankedTrend]{}, false, nil
 	}
-	rows, err := s.reportItems(ctx, issue, language, true, page)
+	rows, err := s.reportItems(ctx, issue, language, page)
 	result := repo.MapPage(rows, func(row repo.ReportItem) RankedTrend { return RankedTrend{Rank: row.Rank} })
 	if err != nil {
 		return result, true, err
@@ -63,28 +63,11 @@ func (s *ReportService) TrendPage(ctx context.Context, issue, language string, p
 	return result, true, nil
 }
 
-func (s *ReportService) RecommendationPage(ctx context.Context, issue string, page repo.PageRequest) (repo.Page[ReportRecommendation], bool, error) {
-	if s.repos.Pages == nil {
-		return repo.Page[ReportRecommendation]{}, false, nil
-	}
-	rows, err := s.reportItems(ctx, issue, "", false, page)
-	result := repo.MapPage(rows, func(repo.ReportItem) ReportRecommendation { return ReportRecommendation{} })
-	if err != nil {
-		return result, true, err
-	}
-	for i, row := range rows.Items {
-		if err := json.Unmarshal(row.Item, &result.Items[i]); err != nil {
-			return result, true, err
-		}
-	}
-	return result, true, s.setRecommendationBookmarks(ctx, result.Items)
-}
-
-func (s *ReportService) reportItems(ctx context.Context, issue, language string, trending bool, page repo.PageRequest) (repo.Page[repo.ReportItem], error) {
+func (s *ReportService) reportItems(ctx context.Context, issue, language string, page repo.PageRequest) (repo.Page[repo.ReportItem], error) {
 	if _, _, err := issuePeriod(issue, s.now().Location()); err != nil {
 		return repo.Page[repo.ReportItem]{}, err
 	}
-	return s.repos.Pages.ReportItems(ctx, issue, language, trending, page)
+	return s.repos.Pages.ReportItems(ctx, issue, language, page)
 }
 
 func reviewSourceRow(row repo.ReviewSourceRow) ReviewSource {

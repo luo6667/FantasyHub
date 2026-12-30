@@ -12,7 +12,7 @@ export const routes: Routes = {
   bookmarkTagPage: (params) => ({ method: 'GET', url: '/bookmarks/tags', params }),
   reportDetail: (issue) => ({ method: 'GET', url: byId('/reports', issue || 'latest'), params: { compact: true } }),
   trendingPage: ({ issue, ...params }) => ({ method: 'GET', url: byId('/reports', issue, '/trending'), params }),
-  recommendationPage: ({ issue, ...params }) => ({ method: 'GET', url: byId('/reports', issue, '/recommendations'), params }),
+  liveTrendingPage: (params) => ({ method: 'GET', url: '/reports/trending', params }),
   reportPage: (params) => ({ method: 'GET', url: '/reports', params }),
   reviewCardPage: (params) => ({ method: 'GET', url: '/reviews/queue', params }),
   reviewPointPage: ({ id, ...params }) => ({ method: 'GET', url: byId('/reviews/sources', id, '/points'), params }),
@@ -38,7 +38,6 @@ export const routes: Routes = {
   latestReport: () => ({ method: 'GET', url: '/reports/latest' }),
   getReport: (id) => ({ method: 'GET', url: byId('/reports', id) }),
   generateReport: () => ({ method: 'POST', url: '/reports/generate' }),
-  bookmarkRecommendation: (data) => ({ method: 'POST', url: '/reports/recommendations/bookmark', data }),
 
   deleteReviewSource: (id) => ({ method: 'DELETE', url: byId('/reviews/sources', id) }),
   uploadReviewSource: ({ file, categories }) => {

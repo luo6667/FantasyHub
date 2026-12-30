@@ -1,9 +1,9 @@
-import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiError, request } from '../../api'
 import { queryText } from '../../router/query'
 import { useWorkbenchEvents } from '../../stores/useWorkbenchEvents'
-import type { Recommendation, ReportIssue, WeeklyReport } from '../../types/reports'
+import type { ReportIssue, WeeklyReport } from '../../types/reports'
 import { isCurrentIssue, reportError } from './presentation'
 
 export function useReports() {
@@ -17,8 +17,6 @@ export function useReports() {
   const submitting = ref(false)
   const awaitingReport = ref(false)
   const generationError = ref('')
-  const saving = reactive(new Set<string>())
-  const saved = reactive(new Set<string>())
   const lifetime = new AbortController()
   let reportRequest: AbortController | undefined
   let historyRequest: AbortController | undefined
@@ -91,19 +89,6 @@ export function useReports() {
     }
   }
 
-  async function bookmark(item: Recommendation, purpose: string) {
-    if (saving.has(item.url) || saved.has(item.url) || item.is_bookmarked) return
-    saving.add(item.url)
-    try {
-      await request('bookmarkRecommendation', {
-        title: item.title, url: item.url, purpose, tags: item.tags,
-      }, { signal: lifetime.signal })
-      if (!lifetime.signal.aborted) saved.add(item.url)
-    } finally {
-      saving.delete(item.url)
-    }
-  }
-
   watch(() => route.query.issue, (value) => select(queryText(value)))
   useWorkbenchEvents((event) => {
     if (event.type !== 'report.ready' && event.type !== 'report.failed') return
@@ -119,7 +104,7 @@ export function useReports() {
   })
 
   return {
-    report, issues, loading, loadError, historyError, generating, generationError,
-    saving, saved, select, refresh, loadIssues, generate, bookmark,
+    report, issues, selectedKey, loading, loadError, historyError, generating, generationError,
+    select, refresh, loadIssues, generate,
   }
 }

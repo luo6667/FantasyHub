@@ -10,7 +10,7 @@ export function sparklineOption(values: number[], colors: ChartColors, green = f
   const labels = values.map((_, index) => {
     if (periods.length === values.length) return periods[index]
     if (index === values.length - 1 && periods.length) return periods[periods.length - 1]
-    return '第 ' + (index + 1) + ' 个数据点'
+    return ''
   })
   return {
     animation: false,

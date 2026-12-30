@@ -137,20 +137,11 @@ func (p *PostgresPages) Report(ctx context.Context, issue string, compact bool) 
 	var row model.WeeklyReport
 	q := p.db.WithContext(ctx).Order("issue_key DESC")
 	if compact {
-		q = q.Omit("trending_repos", "recommendations")
+		q = q.Omit("trending_repos")
 	}
 	if issue != "" {
 		q = q.Where("issue_key = ?", issue)
 	}
 	err := q.Take(&row).Error
 	return row, translateDBError(err)
-}
-
-func (p *PostgresPages) SavedURLHashes(ctx context.Context, hashes []string) ([]string, error) {
-	if len(hashes) == 0 {
-		return nil, nil
-	}
-	var saved []string
-	err := p.db.WithContext(ctx).Table("bookmarks").Where("url_hash IN ?", hashes).Pluck("url_hash", &saved).Error
-	return saved, err
 }

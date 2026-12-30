@@ -12,13 +12,15 @@ const description = computed(() => '关键词热度，' + ranked.value.map(({ ke
 </script>
 
 <template>
-  <section class="report-panel report-keywords" aria-labelledby="report-keywords-title">
+  <section class="report-keywords" aria-labelledby="report-keywords-title">
     <div class="report-keywords-heading">
       <h2 id="report-keywords-title">关键词热度</h2>
-      <span>来自项目与资讯</span>
+      <span>来自 GitHub 热门项目</span>
     </div>
-    <div v-if="ranked.length" class="report-keyword-plot" :style="{ height: Math.max(5, ranked.length * 1.1 + 0.5) + 'rem' }">
-      <ReportChart :option="option" :label="description" />
+    <div v-if="ranked.length" class="report-keyword-scroll" tabindex="0" aria-labelledby="report-keywords-title">
+      <div class="report-keyword-plot" :style="{ height: Math.max(4, ranked.length * 1.1 + 0.5) + 'rem' }">
+        <ReportChart :option="option" :label="description" />
+      </div>
     </div>
     <p v-else class="report-empty">本期暂无关键词。</p>
   </section>

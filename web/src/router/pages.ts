@@ -14,7 +14,7 @@ export const pages = [
     path: '/reports',
     label: '热点周报',
     title: '本周热点报告',
-    description: 'GitHub 开源趋势 × AI 前沿动态。',
+    description: 'GitHub 热门项目和开源趋势。',
     icon: Sparkles,
   },
   {

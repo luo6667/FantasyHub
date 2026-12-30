@@ -16,6 +16,7 @@ type dependencies struct {
 	pool         *sql.DB
 	repositories *repo.Repositories
 	reservations repo.Reservations
+	redis        redis.Cmdable
 	broker       *mq.RabbitMQ
 	publisher    mq.Publisher
 	close        func()
@@ -58,7 +59,7 @@ func buildDependencies(ctx context.Context, cfg config.Config, connected bool) (
 		return dependencies{}, err
 	}
 	return dependencies{
-		pool: pool, repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache},
+		pool: pool, repositories: repo.NewPostgres(db), reservations: repo.RedisReservations{Client: cache}, redis: cache,
 		broker: broker, publisher: broker,
 		close: func() {
 			_ = cache.Close()

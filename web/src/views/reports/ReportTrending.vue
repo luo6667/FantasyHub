@@ -5,39 +5,70 @@ import { vImageReveal } from '../../composables/visualFeedback'
 import FilterStrip from '../../components/FilterStrip.vue'
 import { vSegment } from '../../composables/segmentRail'
 import { ArrowRight, GitFork, Sparkles, Star } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { ElInput } from 'element-plus'
 import 'element-plus/es/components/input/style/css'
 import { request } from '../../api'
-import { compactCount, formatCount, githubMark, projectMark, webHref } from './presentation'
-import ReportSparkline from './ReportSparkline.vue'
+import type { LiveTrendingPage, PageQuery, TrendingPeriod } from '../../types/rest'
+import { compactCount, formatCount, githubMark, projectMark, reportError, webHref } from './presentation'
 
-const props = defineProps<{ issue: string; languages: string[]; hasAi: boolean }>()
+const props = defineProps<{ live: boolean; issue?: string; languages: string[]; hasAi: boolean }>()
+const period = ref<TrendingPeriod>('weekly')
 const filter = ref('all')
 const expanded = ref(false)
 const query = ref('')
+const metadata = shallowRef<LiveTrendingPage>()
 const filters = computed(() => {
-  const languages = new Set(props.languages)
+  const languages = new Set(props.live ? metadata.value?.languages ?? [] : props.languages)
   const ordered = ['TypeScript', 'Python', 'Go'].filter((language) => languages.delete(language))
   return [
     { key: 'all', label: '全部' },
     ...[...ordered, ...languages].map((language) => ({ key: language, label: language })),
-    ...(props.hasAi ? [{ key: 'ai', label: 'AI / ML' }] : []),
+    ...((props.live ? metadata.value?.has_ai : props.hasAi) ? [{ key: 'ai', label: 'AI / ML' }] : []),
   ]
 })
-const loadPage = (size: number, ready: () => boolean) => useServerPage(
-  (params, signal) => request('trendingPage', { ...params, issue: props.issue, language: filter.value }, { signal }),
-  { size, ready, query: () => query.value, filters: () => filter.value },
-)
+const loadPage = (size: number, ready: () => boolean) => {
+  const loadedPeriod = ref<TrendingPeriod>()
+  const list = useServerPage(
+    async (params, signal) => {
+      const requestedPeriod = period.value
+      const language = filter.value
+      const issue = props.issue
+      async function fetchRows(query: PageQuery) {
+        if (!props.live) return request('trendingPage', { ...query, issue: issue ?? '', language }, { signal })
+        const result = await request('liveTrendingPage', { ...query, period: requestedPeriod, issue, language }, { signal })
+        if (!signal.aborted && query.page === 1) metadata.value = result
+        return result
+      }
+      const first = await fetchRows(params)
+      if (!signal.aborted) loadedPeriod.value = requestedPeriod
+      return first
+    },
+    { size, ready, query: () => query.value, filters: () => [filter.value, period.value], revision: () => props.issue },
+  )
+  return { ...list, loadedPeriod }
+}
 const preview = loadPage(5, () => !expanded.value)
 const full = loadPage(20, () => expanded.value)
 const { page, pages: pageCount } = full
-const visible = computed(() => (expanded.value ? full : preview).rows.value)
-const total = computed(() => (expanded.value ? full : preview).total.value)
-const loading = computed(() => (expanded.value ? full : preview).loading.value)
+const active = computed(() => expanded.value ? full : preview)
+const matchedPeriod = computed(() => !props.live || active.value.loadedPeriod.value === period.value)
+const visible = computed(() => matchedPeriod.value ? active.value.rows.value : [])
+const total = computed(() => matchedPeriod.value ? active.value.total.value : 0)
+const loading = computed(() => active.value.loading.value)
+const problem = computed(() => active.value.error.value)
+const fetchedAt = computed(() => metadata.value
+  ? new Date(metadata.value.fetched_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : '')
 function choose(key: string) {
   filter.value = key
   expanded.value = false
+}
+function choosePeriod(next: TrendingPeriod) {
+  if (period.value === next) return
+  metadata.value = undefined
+  period.value = next
+  choose('all')
 }
 </script>
 
@@ -47,20 +78,32 @@ function choose(key: string) {
       <div class="report-heading-text">
         <img class="report-section-mark" :src="githubMark" alt="" width="36" height="36" />
         <div>
-          <h2 id="report-trending-title">GitHub Trending 本周精选</h2>
-          <p>按本期 Star 增量排序</p>
+          <h1 id="report-trending-title">{{ live ? 'GitHub 热门项目' : 'GitHub 本期热门项目' }}</h1>
+          <p v-if="fetchedAt">{{ metadata?.stale ? '上次成功抓取于' : '更新于' }} {{ fetchedAt }}</p>
         </div>
       </div>
-      <FilterStrip>
-      <div v-segment class="report-trend-filters" role="group" aria-label="筛选热门项目语言和方向">
-        <button v-for="item in filters" :key="item.key" type="button" :aria-pressed="filter === item.key" @click="choose(item.key)">
-          {{ item.label }}
-        </button>
+      <div class="report-list-tools">
+        <div v-if="live" v-segment class="report-trend-filters" role="group" aria-label="热门项目周期">
+          <button type="button" :aria-pressed="period === 'weekly'" @click="choosePeriod('weekly')">本周</button>
+          <button type="button" :aria-pressed="period === 'monthly'" @click="choosePeriod('monthly')">本月</button>
+        </div>
+        <ElInput v-model="query" aria-label="搜索热门项目" placeholder="搜索热门项目…" clearable />
       </div>
-      </FilterStrip>
     </header>
-
-    <ElInput v-model="query" aria-label="搜索热门项目" placeholder="搜索热门项目…" clearable />
+    <div class="report-list-filters">
+      <FilterStrip>
+        <div v-segment class="report-trend-filters" role="group" aria-label="筛选热门项目语言和方向">
+          <button v-for="item in filters" :key="item.key" type="button" :aria-pressed="filter === item.key" @click="choose(item.key)">
+            {{ item.label }}
+          </button>
+        </div>
+      </FilterStrip>
+      <div class="report-list-actions"><slot name="actions" /></div>
+    </div>
+      <div v-if="problem" class="report-notice report-error" role="alert">
+        <span>{{ reportError(problem, '加载热门项目失败') }}</span>
+        <button type="button" class="report-button" @click="active.reload()">重试</button>
+      </div>
     <ol v-if="visible.length" class="report-trend-list">
       <li v-for="{ item, rank } in visible" :key="item.url" class="report-trend-row" :value="rank">
         <div class="report-trend-rank" :aria-label="'第 ' + rank + ' 名'">{{ String(rank).padStart(2, '0') }}</div>
@@ -83,18 +126,16 @@ function choose(key: string) {
         <div class="report-trend-numbers">
           <div class="report-star-total"><Star :size="18" aria-hidden="true" /> {{ compactCount(item.stars) }}</div>
           <span class="report-star-delta" :data-change="Math.sign(item.delta_stars)">
-            {{ item.delta_stars > 0 ? '+' : '' }}{{ formatCount(item.delta_stars) }} 本期
+            {{ item.delta_stars > 0 ? '+' : '' }}{{ formatCount(item.delta_stars) }} {{ live ? (period === 'monthly' ? '本月' : '本周') : '本期' }}
           </span>
-          <div class="report-row-trends">
-            <span class="report-forks"><GitFork :size="13" aria-hidden="true" /> {{ compactCount(item.forks) }} <small>Forks</small></span>
-            <ReportSparkline :values="item.sparkline" :label="item.name + ' 星标增长趋势'" :tone="rank % 2 === 0 ? 'green' : 'gold'" />
-          </div>
+          <span class="report-forks"><GitFork :size="13" aria-hidden="true" /> {{ compactCount(item.forks) }} <small>Forks</small></span>
         </div>
       </li>
     </ol>
-    <p v-else-if="!loading" class="report-empty">这个方向暂无精选项目。</p>
+    <p v-else-if="loading" class="report-empty" role="status">正在加载热门项目…</p>
+    <p v-else-if="!problem" class="report-empty">这个方向暂无热门项目。</p>
     <ListPager v-if="expanded" v-model="page" :pages="pageCount" label="热门项目分页" />
-    <button v-if="total > 5" type="button" class="report-panel-more report-link" @click="page = 1; expanded = !expanded">
+    <button v-if="expanded || total > 5" type="button" class="report-panel-more report-link" :aria-expanded="expanded" @click="page = 1; expanded = !expanded">
       {{ expanded ? '收起' : '查看全部 ' + total + ' 个项目' }} <ArrowRight :size="14" aria-hidden="true" />
     </button>
   </section>

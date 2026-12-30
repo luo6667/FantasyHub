@@ -44,10 +44,9 @@ func TestPostgresListPagesAndReviewRounds(t *testing.T) {
 		    'reference', 'Bookmark ' || n, to_jsonb(ARRAY['common', 'tag-' || n]), now() - n * interval '1 minute'
 		FROM generate_series(1,80) n`)
 	exec(`INSERT INTO bookmark_tags (name) VALUES ('unused')`)
-	exec(`INSERT INTO weekly_reports (issue_key, issue_no, period_start, period_end, status, trending_repos, recommendations)
+	exec(`INSERT INTO weekly_reports (issue_key, issue_no, period_start, period_end, status, trending_repos)
 		SELECT '2026-W' || lpad(n::text, 2, '0'), n, '2026-01-01', '2026-01-07', 'ready',
-		'[{"name":"First","lang":"Go","delta_stars":100,"tags":["misc"]},{"name":"Last %_","lang":"Rust","delta_stars":30,"tags":["AI agent"]}]',
-		'[{"title":"Saved %_","url":"https://example.com/80"}]'
+		'[{"name":"First","lang":"Go","delta_stars":100,"tags":["misc"]},{"name":"Last %_","lang":"Rust","delta_stars":30,"tags":["AI agent"]}]'
 		FROM generate_series(1,10) n`)
 
 	repositories := repo.NewPostgres(db)
@@ -106,7 +105,7 @@ func TestPostgresListPagesAndReviewRounds(t *testing.T) {
 			t.Fatalf("unexpected stats: %+v", stats)
 		}
 
-		reports := service.NewReportService(repositories, nil, nil, time.Now)
+		reports := service.NewReportService(repositories, nil, time.Now)
 		archive, _, err := reports.Page(ctx, repo.PageRequest{Number: 1, Size: 2, Search: "10"})
 		requirePageQuery(t, err)
 		if archive.Total != 1 || archive.Items[0].IssueNo != 10 {
@@ -115,18 +114,13 @@ func TestPostgresListPagesAndReviewRounds(t *testing.T) {
 		compact, _, err := reports.GetCompact(ctx, "2026-W10")
 		requirePageQuery(t, err)
 		if !compact.HasAIProjects || !slices.Equal(compact.ProjectLanguages, []string{"Go", "Rust"}) ||
-			len(compact.TrendingRepos) != 0 || len(compact.Recommendations) != 0 {
+			len(compact.TrendingRepos) != 0 {
 			t.Fatalf("unexpected compact report: %+v", compact)
 		}
 		trends, _, err := reports.TrendPage(ctx, "2026-W10", "ai", repo.PageRequest{Number: 1, Size: 1, Search: "%_"})
 		requirePageQuery(t, err)
 		if trends.Total != 1 || trends.Items[0].Rank != 2 || trends.Items[0].Item.Name != "Last %_" {
 			t.Fatalf("unexpected trends: %+v", trends)
-		}
-		recommendations, _, err := reports.RecommendationPage(ctx, "2026-W10", repo.PageRequest{Number: 9, Size: 1, Search: "%_"})
-		requirePageQuery(t, err)
-		if recommendations.Page != 1 || recommendations.Total != 1 || !recommendations.Items[0].IsBookmarked {
-			t.Fatalf("unexpected recommendations: %+v", recommendations)
 		}
 	})
 

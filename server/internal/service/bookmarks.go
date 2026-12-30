@@ -209,11 +209,6 @@ func (s *BookmarkService) Create(ctx context.Context, input BookmarkCreate) (Boo
 	return s.create(ctx, input, input.Tags)
 }
 
-func (s *BookmarkService) CreateRecommendation(ctx context.Context, title, address string, purpose *model.Purpose, tags []string) (BookmarkView, error) {
-	source := model.BookmarkSourceReport
-	return s.create(ctx, BookmarkCreate{URL: address, Title: title, Purpose: purpose, Source: &source}, tags)
-}
-
 func (s *BookmarkService) create(ctx context.Context, input BookmarkCreate, tags []string) (BookmarkView, error) {
 	address, domain, err := canonicalBookmarkURL(input.URL)
 	if err != nil {

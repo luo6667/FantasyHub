@@ -19,6 +19,7 @@ type Config struct {
 	Redis            Redis
 	RabbitMQURL      string
 	ParserServiceURL string
+	ReportHTTPProxy  string
 	AI               AI
 	JinaReader       Endpoint
 	SMTP             SMTP
@@ -106,6 +107,7 @@ func Load(paths ...string) (Config, error) {
 		},
 		RabbitMQURL:      value("RABBITMQ_URL", "amqp://guest:guest@127.0.0.1:5672/"),
 		ParserServiceURL: value("PARSER_SERVICE_URL", "http://127.0.0.1:8001"),
+		ReportHTTPProxy:  value("REPORT_HTTP_PROXY", ""),
 		AI: AI{
 			Chat: AIModel{
 				Endpoint: Endpoint{

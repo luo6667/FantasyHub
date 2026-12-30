@@ -1,5 +1,5 @@
 import type { Bookmark, BookmarkCategory, BookmarkCategoryInput, BookmarkGroups, BookmarkQuery, BookmarkTag, CreateBookmark, EditBookmark } from './bookmarks'
-import type { ReportIssue, SaveRecommendation, WeeklyReport, TrendingRepo, Recommendation } from './reports'
+import type { ReportIssue, WeeklyReport, TrendingRepo } from './reports'
 import type {
   EditReviewCard, ReviewCard, ReviewCategory, ReviewExcerpt, ReviewQueueQuery, ReviewRound, ReviewRoundQuery, ReviewRating, ReviewSchedule, ReviewSource, ReviewStats,
 } from './reviews'
@@ -17,12 +17,20 @@ type Update<Body> = { id: string; body: Body }
 export interface PageQuery { page: number; page_size: number; q?: string; focus?: string }
 export interface ListPage<T> { items: T[]; page: number; page_size: number; total: number }
 
+export type TrendingPeriod = 'weekly' | 'monthly'
+export interface LiveTrendingPage extends ListPage<{ item: TrendingRepo; rank: number }> {
+  languages: string[]
+  has_ai: boolean
+  fetched_at: string
+  stale: boolean
+}
+
 export interface RestOperations {
   bookmarkPage: Operation<PageQuery & BookmarkQuery, ListPage<Bookmark>>
   bookmarkTagPage: Operation<PageQuery, ListPage<BookmarkTag>>
   reportDetail: Operation<string, WeeklyReport>
   trendingPage: Operation<PageQuery & { issue: string; language: string }, ListPage<{ item: TrendingRepo; rank: number }>>
-  recommendationPage: Operation<PageQuery & { issue: string }, ListPage<Recommendation>>
+  liveTrendingPage: Operation<PageQuery & { period: TrendingPeriod; issue?: string; language: string }, LiveTrendingPage>
   reportPage: Operation<PageQuery, ListPage<ReportIssue>>
   reviewCardPage: Operation<PageQuery & { order: 'count_desc' | 'count_asc' }, ListPage<Pick<ReviewCard, 'id' | 'doc_id' | 'question' | 'review_count' | 'last_reviewed_at'> & { source_title: string }>>
   reviewPointPage: Operation<PageQuery & { id: string }, ListPage<ReviewCard>>
@@ -48,7 +56,6 @@ export interface RestOperations {
   latestReport: Operation<void, WeeklyReport>
   getReport: Operation<string, WeeklyReport>
   generateReport: Operation<void, QueuedJob>
-  bookmarkRecommendation: Operation<SaveRecommendation, Bookmark>
 
   deleteReviewSource: Operation<string, null>
   uploadReviewSource: Operation<{ file: File; categories: ReviewCategory[] }, ReviewSource>

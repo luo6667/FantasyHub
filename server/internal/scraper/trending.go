@@ -15,7 +15,7 @@ import (
 
 type TrendingProject struct {
 	Name, URL, Language, Description string
-	Stars, WeeklyStars, Forks        int
+	Stars, PeriodStars, Forks        int
 }
 
 type TrendingClient struct{ client *http.Client }
@@ -27,10 +27,25 @@ func NewTrendingClient(client *http.Client) TrendingClient {
 	return TrendingClient{client}
 }
 
-var weeklyStars = regexp.MustCompile(`(?i)([0-9][0-9,]*)\s+stars?\s+this week`)
+type TrendingPeriod string
 
-func (c TrendingClient) WeeklyTrending(ctx context.Context) ([]TrendingProject, error) {
-	data, _, _, err := fetchPage(ctx, c.client, "https://github.com/trending?since=weekly", "", "text/html", 12*time.Second)
+const (
+	TrendingWeek  TrendingPeriod = "weekly"
+	TrendingMonth TrendingPeriod = "monthly"
+)
+
+var trendingStars = regexp.MustCompile(`(?i)([0-9][0-9,]*)\s+stars?\s+this\s+(week|month)`)
+
+func (c TrendingClient) Trending(ctx context.Context, period TrendingPeriod) ([]TrendingProject, error) {
+	label := "week"
+	switch period {
+	case TrendingWeek:
+	case TrendingMonth:
+		label = "month"
+	default:
+		return nil, errors.New("invalid GitHub Trending period")
+	}
+	data, _, _, err := fetchPage(ctx, c.client, "https://github.com/trending?since="+string(period), "", "text/html", 12*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -51,11 +66,11 @@ func (c TrendingClient) WeeklyTrending(ctx context.Context) ([]TrendingProject, 
 				}
 			}
 		}
-		stats := weeklyStars.FindStringSubmatch(nodeText(article))
-		if project.Name == "" || stats == nil {
+		stats := trendingStars.FindStringSubmatch(nodeText(article))
+		if project.Name == "" || stats == nil || !strings.EqualFold(stats[2], label) {
 			continue
 		}
-		project.WeeklyStars = countNumber(stats[1])
+		project.PeriodStars = countNumber(stats[1])
 		if paragraphs := elements(article, "p"); len(paragraphs) > 0 {
 			project.Description = nodeText(paragraphs[0])
 		}
@@ -76,7 +91,7 @@ func (c TrendingClient) WeeklyTrending(ctx context.Context) ([]TrendingProject, 
 		out = append(out, project)
 	}
 	if len(out) == 0 {
-		return nil, errors.New("no weekly GitHub Trending repositories found")
+		return nil, errors.New("no GitHub Trending repositories found for the requested period")
 	}
 	return out, nil
 }

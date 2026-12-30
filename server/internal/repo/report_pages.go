@@ -3,8 +3,8 @@ package repo
 import (
 	"context"
 	"encoding/json"
-	"github.com/google/uuid"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -15,7 +15,7 @@ type ReportItem struct {
 
 const aiReportTag = `\m(ai|ml|agent|rag)\M|本地模型|多模态|视觉`
 
-func (p *PostgresPages) ReportItems(ctx context.Context, issue, language string, trending bool, page PageRequest) (Page[ReportItem], error) {
+func (p *PostgresPages) ReportItems(ctx context.Context, issue, language string, page PageRequest) (Page[ReportItem], error) {
 	db := p.db.WithContext(ctx)
 	var exists int64
 	if err := db.Table("weekly_reports").Where("issue_key = ?", issue).Count(&exists).Error; err != nil {
@@ -24,19 +24,11 @@ func (p *PostgresPages) ReportItems(ctx context.Context, issue, language string,
 	if exists == 0 {
 		return Page[ReportItem]{}, ErrNotFound
 	}
-	column, title, rank := "recommendations", "title", "ordinality"
-	if trending {
-		column, title = "trending_repos", "name"
-		rank = "row_number() OVER (ORDER BY COALESCE((item->>'delta_stars')::int, 0) DESC, ordinality ASC)"
-	}
 	items := db.Table("weekly_reports").
-		Joins("CROSS JOIN LATERAL jsonb_array_elements(COALESCE(NULLIF("+column+", 'null'::jsonb), '[]'::jsonb)) WITH ORDINALITY AS entries(item, ordinality)").
-		Where("issue_key = ?", issue).Select("item, " + rank + " AS rank")
-	q := db.Table("(?) AS ranked", items)
-	if trending {
-		q = filterReportLanguage(q, language)
-	}
-	q = searchAny(q, page.Search, "item->>'"+title+"'", "item->>'desc'", "item->>'lang'")
+		Joins("CROSS JOIN LATERAL jsonb_array_elements(COALESCE(NULLIF(trending_repos, 'null'::jsonb), '[]'::jsonb)) WITH ORDINALITY AS entries(item, ordinality)").
+		Where("issue_key = ?", issue).Select("item, row_number() OVER (ORDER BY COALESCE((item->>'delta_stars')::int, 0) DESC, ordinality ASC) AS rank")
+	q := filterReportLanguage(db.Table("(?) AS ranked", items), language)
+	q = searchAny(q, page.Search, "item->>'name'", "item->>'desc'", "item->>'lang'")
 	return readPage[ReportItem](q, page, "item, rank", "rank ASC", "")
 }
 

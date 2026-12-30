@@ -1,20 +1,7 @@
-import type { SaveRecommendation, WeeklyReport } from '../types/reports'
-import { createBookmark } from './bookmarks'
 import { emitMockEvent } from './events'
 import { queueJob } from './jobs'
-import { bookmarks } from './seed-bookmarks'
 import { makeReport, reports } from './seed-reports'
-import { findItem, isoWeek, webUrl } from './utils'
-
-function reportWithSavedState(report: WeeklyReport): WeeklyReport {
-  return {
-    ...report,
-    recommendations: report.recommendations.map((item) => ({
-      ...item,
-      is_bookmarked: bookmarks.some((bookmark) => bookmark.url === item.url),
-    })),
-  }
-}
+import { findItem, isoWeek } from './utils'
 
 export function hasCurrentReport() {
   const { issue_key } = isoWeek()
@@ -41,17 +28,14 @@ export const reportHandlers = {
       ({ issue_key, issue_no, period_start, period_end, status }))
   },
   latestReport() {
-    return reportWithSavedState(findItem(reports, () => true, '周报'))
+    return findItem(reports, () => true, '周报')
   },
   getReport(issueKey: string) {
-    return reportWithSavedState(findItem(reports, (item) => item.issue_key === issueKey, '周报'))
+    return findItem(reports, (item) => item.issue_key === issueKey, '周报')
   },
   generateReport() {
     enqueueReport()
     return { status: 'queued' } as const
   },
-  bookmarkRecommendation(input: SaveRecommendation) {
-    const { url, title, purpose, tags } = input
-    return createBookmark({ url: webUrl(url).href, title, purpose, source: 'report' }, tags)
-  },
+
 }

@@ -1,4 +1,3 @@
-import type { Purpose } from './bookmarks'
 
 export interface ReportIssue {
   issue_key: string
@@ -11,9 +10,8 @@ export interface ReportIssue {
 export interface ReportMetrics {
   github_count: number
   new_stars: number
-  news_count: number
-  week_over_week: Record<'github_count' | 'new_stars' | 'news_count', number>
-  sparklines: Record<'github_count' | 'new_stars' | 'news_count', number[]>
+  week_over_week: Record<'github_count' | 'new_stars', number>
+  sparklines: Record<'github_count' | 'new_stars', number[]>
 }
 
 export interface TrendingRepo {
@@ -29,40 +27,11 @@ export interface TrendingRepo {
   sparkline: number[]
 }
 
-export interface ReportArticle {
-  title: string
-  url: string
-  source: string
-  summary: string
-  published_at: string
-}
-
-export interface SaveRecommendation {
-  title: string
-  url: string
-  purpose: Purpose
-  tags?: string[]
-}
-
-export interface Recommendation {
-  title: string
-  url: string
-  reason: string
-  tags: string[]
-  is_bookmarked: boolean
-  lang: string
-  stars: number
-  desc: string
-}
-
 export interface WeeklyReport extends ReportIssue {
   ai_summary: string
   project_languages?: string[]
   has_ai_projects?: boolean
   metrics: ReportMetrics
   trending_repos: TrendingRepo[]
-  ai_news: ReportArticle[]
-  ai_opinions: ReportArticle[]
   keyword_trends: { keyword: string; count: number }[]
-  recommendations: Recommendation[]
 }

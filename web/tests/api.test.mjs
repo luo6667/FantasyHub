@@ -59,13 +59,8 @@ test('mock REST writes and asynchronous events share state across pages', async 
   const pastReport = await request('getReport', pastIssue.issue_key)
   assert.notEqual(pastReport.ai_summary, report.ai_summary)
   assert.equal(pastReport.issue_no, pastIssue.issue_no)
-  const recommendation = report.recommendations[0]
-  const saved = await request('bookmarkRecommendation', {
-    title: recommendation.title, url: recommendation.url, purpose: 'use', tags: recommendation.tags,
-  })
-  assert.equal(saved.source, 'report')
-  assert.equal((await request('latestReport')).recommendations[0].is_bookmarked, true)
-  const found = await request('listBookmarks', { purpose: 'use', q: recommendation.title, limit_per_group: 1 })
+  const saved = await request('createBookmark', { title: 'Eino 集成笔记', url: 'https://example.com/eino-notes', purpose: 'use', tags: ['Go', '编排'] })
+  const found = await request('listBookmarks', { purpose: 'use', q: 'Eino 集成笔记', limit_per_group: 1 })
   assert.deepEqual(found.map(({ id }) => id), [saved.id])
   assert.equal((await request('bookmarkGroups')).groups.length, 6)
   assert.equal((await waitFor(events, (event) => event.type === 'bookmark.ready' &&
@@ -85,7 +80,6 @@ test('mock REST writes and asynchronous events share state across pages', async 
   assert.equal(Object.hasOwn(updated, 'summary'), false)
   await request('deleteBookmark', saved.id)
   assert.deepEqual(await request('listBookmarks', { purpose: 'tool', q: 'Eino 集成笔记' }), [])
-  assert.equal((await request('latestReport')).recommendations[0].is_bookmarked, false)
 
   assert.deepEqual(await request('reviewSources'), [])
   assert.deepEqual(await request('reviewQueue'), [])

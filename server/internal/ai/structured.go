@@ -58,18 +58,9 @@ type RepoComment struct {
 	AIComment string `json:"ai_comment"`
 }
 
-type Recommendation struct {
-	Title  string   `json:"title"`
-	URL    string   `json:"url"`
-	Reason string   `json:"reason"`
-	Tags   []string `json:"tags"`
-}
-
 type WeeklySummary struct {
-	AISummary         string           `json:"ai_summary"`
-	RepoComments      []RepoComment    `json:"repo_comments"`
-	AIOpinionsSummary string           `json:"ai_opinions_summary"`
-	Recommendations   []Recommendation `json:"recommendations"`
+	AISummary    string        `json:"ai_summary"`
+	RepoComments []RepoComment `json:"repo_comments"`
 }
 
 func (s Structured) EnrichBookmark(ctx context.Context, input BookmarkInput) (BookmarkEnrichment, error) {
@@ -120,13 +111,8 @@ var (
 			"source_index": shape{"type": "integer", "minimum": 0}, "difficulty": enum("easy", "medium", "hard"), "heading_path": textField, "tags": textList,
 		})},
 	}))
-	weeklySpec = defineStructure("weekly_report", "根据本周来源生成摘要、仓库点评、观点归纳和相关推荐，保留原始推荐链接。", object(shape{
+	weeklySpec = defineStructure("weekly_report", "根据本周来源生成GitHub 热门项目摘要和仓库点评。", object(shape{
 		"ai_summary": textField, "repo_comments": array(object(shape{"name": textField, "ai_comment": textField})),
-		"ai_opinions_summary": textField,
-		"recommendations": array(object(shape{
-			"title": textField, "url": shape{"type": "string", "format": "uri", "pattern": "^https?://"},
-			"reason": textField, "tags": textList,
-		})),
 	}))
 )
 

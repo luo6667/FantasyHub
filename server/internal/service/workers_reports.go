@@ -17,82 +17,25 @@ import (
 )
 
 type ReportInputs struct {
-	Trending []TrendingRepo  `json:"trending_repos"`
-	News     []ReportArticle `json:"ai_news"`
-	Opinions []ReportArticle `json:"ai_opinions"`
+	Trending []TrendingRepo `json:"trending_repos"`
 }
 
 type ReportSource interface {
 	LoadWeek(context.Context, time.Time, time.Time) (ReportInputs, error)
 }
 
-type FeedFetcher interface {
-	FetchFeed(context.Context, string, string, string) (scraper.Feed, error)
-}
-
 type WeeklySources struct {
 	Trending interface {
 		WeeklyTrending(context.Context) ([]scraper.TrendingProject, error)
 	}
-	Feeds FeedFetcher
 }
 
-func (s WeeklySources) LoadWeek(ctx context.Context, start, end time.Time) (ReportInputs, error) {
+func (s WeeklySources) LoadWeek(ctx context.Context, _, _ time.Time) (ReportInputs, error) {
 	trending, err := s.Trending.WeeklyTrending(ctx)
 	if err != nil {
-		return ReportInputs{}, err
+		return ReportInputs{}, fmt.Errorf("GitHub Trending: %w", err)
 	}
-	news, err := s.Feeds.FetchFeed(ctx, "https://openai.com/news/rss.xml", "", "")
-	if err != nil {
-		return ReportInputs{}, err
-	}
-	opinions, err := s.Feeds.FetchFeed(ctx, "https://simonwillison.net/atom/everything/", "", "")
-	if err != nil {
-		return ReportInputs{}, err
-	}
-	out := ReportInputs{News: reportArticles(news, "OpenAI", start, end, false), Opinions: reportArticles(opinions, "Simon Willison", start, end, true)}
-	out.Trending = make([]TrendingRepo, 0, len(trending))
-	for _, project := range trending {
-		tags := []string{}
-		if project.Language != "" {
-			tags = append(tags, project.Language)
-		}
-		out.Trending = append(out.Trending, TrendingRepo{
-			Name: project.Name, URL: project.URL, Lang: project.Language, Desc: project.Description,
-			Stars: project.Stars, DeltaStars: project.WeeklyStars, Forks: project.Forks, Tags: tags,
-		})
-	}
-	return out, nil
-}
-
-func reportArticles(feed scraper.Feed, source string, start, end time.Time, aiOnly bool) []ReportArticle {
-	out := make([]ReportArticle, 0)
-	for _, entry := range feed.Entries {
-		if entry.URL == "" || !inReportPeriod(entry.PublishedAt, start, end) {
-			continue
-		}
-		if aiOnly && !matchesAIArticle(entry.Title+" "+entry.Text) {
-			continue
-		}
-		out = append(out, ReportArticle{Title: entry.Title, URL: entry.URL, Source: source,
-			Summary: limitWorkerText(entry.Text, 600), PublishedAt: entry.PublishedAt})
-	}
-	slices.SortStableFunc(out, func(a, b ReportArticle) int { return b.PublishedAt.Compare(a.PublishedAt) })
-	return out[:min(12, len(out))]
-}
-
-func matchesAIArticle(text string) bool {
-	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return r < 'a' || r > 'z' })
-	for _, term := range []string{"ai", "llm", "llms", "claude", "openai", "gemini", "codex", "chatgpt", "gpt"} {
-		if slices.Contains(words, term) {
-			return true
-		}
-	}
-	return false
-}
-
-func inReportPeriod(at, start, end time.Time) bool {
-	return !at.Before(start) && at.Before(end.AddDate(0, 0, 1))
+	return ReportInputs{Trending: TrendingRepos(trending)}, nil
 }
 
 func (w Workers) generateReport(ctx context.Context, message mq.Envelope) error {
@@ -118,34 +61,19 @@ func (w Workers) generateReport(ctx context.Context, message mq.Envelope) error 
 	if err != nil {
 		return mq.Retryable(err)
 	}
-	bookmarks, err := w.Repos.Bookmarks.List(ctx)
-	if err != nil {
-		return mq.Retryable(err)
-	}
 	history, err := w.Repos.Reports.List(ctx)
 	if err != nil {
 		return mq.Retryable(err)
 	}
 	metrics, trends := prepareReport(input, history, start)
-	slices.SortStableFunc(bookmarks, func(a, b model.Bookmark) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
-	type interest struct {
-		Title   string        `json:"title"`
-		Tags    []string      `json:"tags"`
-		Purpose model.Purpose `json:"purpose"`
-	}
-	interests := make([]interest, 0, min(20, len(bookmarks)))
-	for _, bookmark := range bookmarks[:min(20, len(bookmarks))] {
-		interests = append(interests, interest{bookmarkTitle(bookmark.Title, bookmark.Domain), bookmark.Tags, bookmark.Purpose})
-	}
 	summary, err := w.AI.SummarizeWeek(ctx, struct {
 		ReportInputs
-		Metrics   ReportMetrics `json:"metrics"`
-		Interests []interest    `json:"bookmark_interests"`
-	}{input, metrics, interests})
+		Metrics ReportMetrics `json:"metrics"`
+	}{input, metrics})
 	if err != nil {
 		return mq.Retryable(err)
 	}
-	row.AISummary = strings.TrimSpace(summary.AISummary + "\n\n" + summary.AIOpinionsSummary)
+	row.AISummary = strings.TrimSpace(summary.AISummary)
 	for i := range input.Trending {
 		for _, comment := range summary.RepoComments {
 			if strings.EqualFold(comment.Name, input.Trending[i].Name) {
@@ -154,28 +82,12 @@ func (w Workers) generateReport(ctx context.Context, message mq.Envelope) error 
 			}
 		}
 	}
-	recommendations := make([]ReportRecommendation, 0, len(summary.Recommendations))
-	for _, rec := range summary.Recommendations {
-		address, _, err := canonicalBookmarkURL(rec.URL)
-		if err != nil {
-			continue
-		}
-		item := ReportRecommendation{Title: rec.Title, URL: address.String(), Reason: rec.Reason, Tags: nonNilSlice(rec.Tags)}
-		for _, project := range input.Trending {
-			if strings.EqualFold(strings.TrimRight(project.URL, "/"), strings.TrimRight(rec.URL, "/")) {
-				item.Lang, item.Stars, item.Desc = project.Lang, project.Stars, project.Desc
-				break
-			}
-		}
-		recommendations = append(recommendations, item)
-	}
 	for _, entry := range []struct {
 		dest  *json.RawMessage
 		value any
 	}{
 		{&row.Metrics, metrics}, {&row.TrendingRepos, nonNilSlice(input.Trending)},
-		{&row.AINews, nonNilSlice(input.News)}, {&row.AIOpinions, nonNilSlice(input.Opinions)},
-		{&row.KeywordTrends, trends}, {&row.Recommendations, recommendations},
+		{&row.KeywordTrends, trends},
 	} {
 		value, err := json.Marshal(entry.value)
 		if err != nil {
@@ -223,8 +135,8 @@ func (w Workers) beginReport(ctx context.Context, issue string, enqueuedAt time.
 		row.IssueKey, row.IssueNo, row.CreatedAt = issue, no, now
 		row.PeriodStart, row.PeriodEnd, _ = issuePeriod(issue, time.UTC)
 		row.Metrics = json.RawMessage("{}")
-		row.TrendingRepos, row.AINews, row.AIOpinions = json.RawMessage("[]"), json.RawMessage("[]"), json.RawMessage("[]")
-		row.KeywordTrends, row.Recommendations = json.RawMessage("[]"), json.RawMessage("[]")
+		row.TrendingRepos = json.RawMessage("[]")
+		row.KeywordTrends = json.RawMessage("[]")
 		return tx.Reports.Create(ctx, &row)
 	})
 	return row, err
@@ -232,7 +144,7 @@ func (w Workers) beginReport(ctx context.Context, issue string, enqueuedAt time.
 
 func prepareReport(input ReportInputs, history []model.WeeklyReport, start time.Time) (ReportMetrics, []KeywordTrend) {
 	slices.SortStableFunc(input.Trending, func(a, b TrendingRepo) int { return b.DeltaStars - a.DeltaStars })
-	metrics := ReportMetrics{GitHubCount: len(input.Trending), NewsCount: len(input.News)}
+	metrics := ReportMetrics{GitHubCount: len(input.Trending)}
 	normalizeReportMetrics(&metrics)
 	counts := map[string]int{}
 	for _, project := range input.Trending {
@@ -241,14 +153,6 @@ func prepareReport(input ReportInputs, history []model.WeeklyReport, start time.
 			tag = strings.ToLower(strings.TrimSpace(tag))
 			if tag != "" {
 				counts[tag]++
-			}
-		}
-	}
-	for _, article := range append(slices.Clone(input.News), input.Opinions...) {
-		title := strings.ToLower(article.Title)
-		for _, keyword := range []string{"openai", "claude", "gemini", "codex", "agent", "rag", "embedding", "llm"} {
-			if strings.Contains(title, keyword) {
-				counts[keyword]++
 			}
 		}
 	}
@@ -302,8 +206,8 @@ func prepareReport(input ReportInputs, history []model.WeeklyReport, start time.
 	return metrics, trends[:min(12, len(trends))]
 }
 
-func reportMetricValues(m ReportMetrics) [3]int {
-	return [3]int{m.GitHubCount, m.NewStars, m.NewsCount}
+func reportMetricValues(m ReportMetrics) [2]int {
+	return [2]int{m.GitHubCount, m.NewStars}
 }
 
 func (w Workers) enqueueNotification(ctx context.Context, row model.WeeklyReport) error {

@@ -69,8 +69,10 @@ export function issueDates(issue: ReportIssue) {
   return fullDate.format(start) + ' — ' + (start.getUTCFullYear() === end.getUTCFullYear() ? shortDate : fullDate).format(end)
 }
 
-export function publicationDate(timestamp: string) {
-  return shortDate.format(new Date(timestamp))
+const badgeDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', timeZone: 'UTC' })
+
+export function formatPeriodDay(date: string) {
+  return badgeDate.format(new Date(date))
 }
 
 export function isCurrentIssue(issue: ReportIssue) {

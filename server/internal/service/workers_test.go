@@ -108,7 +108,6 @@ func (m *workerModel) SummarizeWeek(context.Context, any) (ai.WeeklySummary, err
 	m.weekCalls++
 	return ai.WeeklySummary{
 		AISummary: "Weekly summary", RepoComments: []ai.RepoComment{{Name: "example/project", AIComment: "An AI comment"}},
-		Recommendations: []ai.Recommendation{{Title: "Project", URL: "https://github.com/example/project", Reason: "Relevant"}},
 	}, nil
 }
 
@@ -124,7 +123,6 @@ func (workerWeeklySources) LoadWeek(_ context.Context, start, _ time.Time) (serv
 	return service.ReportInputs{
 		Trending: []service.TrendingRepo{{Name: "example/project", URL: "https://github.com/example/project", Lang: "Go",
 			Stars: 55, DeltaStars: 12, Tags: []string{"Go"}}},
-		News: []service.ReportArticle{{Title: "New OpenAI release", URL: "https://example.org/ai", PublishedAt: start}},
 	}, nil
 }
 
@@ -295,11 +293,10 @@ func TestReportWorkerPersistsMetricsAndSendsOneNotification(t *testing.T) {
 	}
 	runRegistered(t, w, ledger, pub.messages[0])
 	runRegistered(t, w, ledger, pub.messages[0])
-	reportService := service.NewReportService(w.Repos, w.Jobs, nil, w.Now)
+	reportService := service.NewReportService(w.Repos, w.Jobs, w.Now)
 	report, err := reportService.Get(ctx, "2026-W52")
-	if err != nil || report.Status != model.ReportStatusReady || report.Metrics.NewStars != 12 || report.Metrics.NewsCount != 1 ||
-		len(report.TrendingRepos) != 1 || report.TrendingRepos[0].AIComment != "An AI comment" || len(report.Recommendations) != 1 ||
-		report.Recommendations[0].Stars != 55 {
+	if err != nil || report.Status != model.ReportStatusReady || report.Metrics.NewStars != 12 ||
+		len(report.TrendingRepos) != 1 || report.TrendingRepos[0].AIComment != "An AI comment" {
 		t.Fatalf("generated report = %+v, err %v", report, err)
 	}
 	rows, err := w.Repos.Reports.List(ctx)

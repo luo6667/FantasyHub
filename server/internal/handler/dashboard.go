@@ -71,27 +71,10 @@ func registerReports(routes *gin.RouterGroup, reports *service.ReportService) {
 		}
 		listResponse(c, rows, nil, nil)
 	})
-	routes.GET("/:issue_key/recommendations", func(c *gin.Context) {
-		if databasePage(c, func(page repo.PageRequest) (repo.Page[service.ReportRecommendation], bool, error) {
-			return reports.RecommendationPage(c.Request.Context(), c.Param("issue_key"), page)
-		}) {
-			return
-		}
-		out, err := reports.Get(c.Request.Context(), c.Param("issue_key"))
-		items := slices.DeleteFunc(out.Recommendations, func(item service.ReportRecommendation) bool {
-			return !containsSearch(c.Query("q"), item.Title, item.Desc, item.Lang)
-		})
-		listResponse(c, items, err, nil)
-	})
 	routes.POST("/generate", func(c *gin.Context) {
 		serviceResponse(c, gin.H{"status": "queued"}, reports.Generate(c.Request.Context()))
 	})
-	routes.POST("/recommendations/bookmark", func(c *gin.Context) {
-		if input, ok := requestJSON[service.SaveRecommendation](c); ok {
-			out, err := reports.Bookmark(c.Request.Context(), *input)
-			serviceResponse(c, out, err)
-		}
-	})
+
 }
 
 func registerReviews(routes *gin.RouterGroup, reviews *service.ReviewService) {
@@ -359,7 +342,6 @@ func reportDetail(c *gin.Context, reports *service.ReportService, issue string) 
 	}
 	hasAI := slices.ContainsFunc(report.TrendingRepos, aiProject)
 	report.TrendingRepos = []service.TrendingRepo{}
-	report.Recommendations = []service.ReportRecommendation{}
 	response.OK(c, service.CompactReport{ReportView: report, ProjectLanguages: languages, HasAIProjects: hasAI})
 }
 

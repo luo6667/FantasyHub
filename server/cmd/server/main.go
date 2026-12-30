@@ -44,6 +44,10 @@ func run(check, enableWorkers bool) error {
 	if err := cfg.Check(); err != nil {
 		return err
 	}
+	reportHTTP, err := scraper.NewWeeklyReportHTTPClient(cfg.ReportHTTPProxy)
+	if err != nil {
+		return err
+	}
 	if check {
 		registrations := (service.Workers{}).Registrations()
 		if err := mq.ValidateConsumers(registrations); err != nil {
@@ -122,7 +126,8 @@ func run(check, enableWorkers bool) error {
 	system := service.NewSystemService(repositories, jobs, deps.reservations, hub, service.SystemOptions{
 		Now: time.Now,
 	})
-	reports := service.NewReportService(repositories, jobs, bookmarks, time.Now)
+	reports := service.NewReportService(repositories, jobs, time.Now)
+	trending := scraper.NewCachedTrending(scraper.NewTrendingClient(reportHTTP), deps.redis, time.Now)
 	reviews := service.NewReviewService(repositories, time.Now)
 
 	var registrations []mq.Registration
@@ -132,12 +137,11 @@ func run(check, enableWorkers bool) error {
 		if err != nil {
 			return err
 		}
-		feeds := scraper.NewFeedClient(nil)
 		reviews.EnableImports(service.ReviewImports{Files: service.NewDiskDocuments(filepath.Join("data", "review-uploads")), Jobs: jobs, ParserAvailable: cfg.ParserServiceURL != "", Events: hub})
 		registrations = (service.Workers{
 			Repos: repositories, Jobs: jobs, AI: structured,
 			Pages: pages, Documents: service.LocalDocumentLoader{ParserURL: cfg.ParserServiceURL},
-			Reports: service.WeeklySources{Trending: scraper.NewTrendingClient(nil), Feeds: feeds},
+			Reports: service.WeeklySources{Trending: trending},
 			Mailer:  notifier.NewSMTPMailer(cfg.SMTP, nil),
 			Events:  hub, Now: time.Now,
 		}).Registrations()
@@ -146,7 +150,7 @@ func run(check, enableWorkers bool) error {
 		}
 		ledger = service.JobLedger{Runs: repositories.JobRuns, Reservations: deps.reservations, Now: time.Now, Changed: system.BroadcastSyncStatus}
 	}
-	options := []handler.WorkspaceOption{handler.WithDashboard(reports, reviews)}
+	options := []handler.WorkspaceOption{handler.WithDashboard(reports, reviews), handler.WithGitHubTrending(trending, reports)}
 	if manager != nil {
 		options = append(options, manager.Routes)
 	}

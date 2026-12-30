@@ -103,7 +103,7 @@ func TestWorkspacePublishesContractEventsFromMockJobs(t *testing.T) {
 	system := service.NewSystemService(w.Repos, w.Jobs, ledger.Reservations, hub, service.SystemOptions{
 		Now: w.Now,
 	})
-	reports := service.NewReportService(w.Repos, w.Jobs, bookmarks, w.Now)
+	reports := service.NewReportService(w.Repos, w.Jobs, w.Now)
 	reviews := service.NewReviewService(w.Repos, w.Now)
 	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub,
 		handler.WithDashboard(reports, reviews))

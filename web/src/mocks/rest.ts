@@ -24,14 +24,25 @@ const handlers: Handlers = {
   bookmarkTagPage: (query) => paginate(bookmarkHandlers.listBookmarkTags().filter((tag) => matches(query, tag.name)), query),
   reportDetail: (issue) => {
     const report = issue ? reportHandlers.getReport(issue) : reportHandlers.latestReport()
-    return { ...report, project_languages: [...new Set(report.trending_repos.map((item) => item.lang).filter(Boolean))], has_ai_projects: report.trending_repos.some(isAiProject), trending_repos: [], recommendations: [] }
+    return { ...report, project_languages: [...new Set(report.trending_repos.map((item) => item.lang).filter(Boolean))], has_ai_projects: report.trending_repos.some(isAiProject), trending_repos: [] }
   },
   trendingPage: (query) => paginate([...reportHandlers.getReport(query.issue).trending_repos]
     .sort((a, b) => b.delta_stars - a.delta_stars).map((item, index) => ({ item, rank: index + 1 }))
     .filter(({ item }) => (query.language === 'all' || (query.language === 'ai' ? isAiProject(item) : item.lang === query.language))
       && matches(query, [item.name, item.desc, item.lang].join(' '))), query),
-  recommendationPage: (query) => paginate(reportHandlers.getReport(query.issue).recommendations
-    .filter((item) => matches(query, [item.title, item.desc, item.lang].join(' '))), query),
+  liveTrendingPage: (query) => {
+    const projects = reportHandlers.latestReport().trending_repos
+    const items = query.period === 'monthly'
+      ? projects.map((item, index) => ({ ...item, delta_stars: item.delta_stars * 3 + 10 * index, ai_comment: '', sparkline: [] }))
+      : [...projects]
+    const rows = items.sort((a, b) => b.delta_stars - a.delta_stars).map((item, index) => ({ item, rank: index + 1 }))
+      .filter(({ item }) => (query.language === 'all' || (query.language === 'ai' ? isAiProject(item) : item.lang === query.language))
+        && matches(query, [item.name, item.desc, item.lang].join(' ')))
+    return {
+      ...paginate(rows, query), languages: [...new Set(items.map((item) => item.lang).filter(Boolean))],
+      has_ai: items.some(isAiProject), fetched_at: new Date().toISOString(), stale: false,
+    }
+  },
   reportPage: (query) => paginate(reportHandlers.listReports().filter((issue) => matches(query, issue.issue_key + ' ' + issue.issue_no)), query),
   reviewCardPage: (query) => paginate(reviewHandlers.reviewQueue().filter((card) => matches(query, card.question))
     .sort((a, b) => (query.order === 'count_asc' ? 1 : -1) * (a.review_count - b.review_count))

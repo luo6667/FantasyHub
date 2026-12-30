@@ -65,12 +65,9 @@ CREATE TABLE weekly_reports (
     period_start    DATE NOT NULL,
     period_end      DATE NOT NULL,
     ai_summary      TEXT NOT NULL DEFAULT '',
-    metrics         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- github_count, new_stars, news_count, 环比
+    metrics         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- github_count, new_stars, 环比
     trending_repos  JSONB NOT NULL DEFAULT '[]'::jsonb,  -- [{name, lang, stars, delta_stars, forks, desc, ai_comment, sparkline:[]}]
-    ai_news         JSONB NOT NULL DEFAULT '[]'::jsonb,  -- AI 资讯本周精选
-    ai_opinions     JSONB NOT NULL DEFAULT '[]'::jsonb,  -- AI 观点精选 + 总结
     keyword_trends  JSONB NOT NULL DEFAULT '[]'::jsonb,  -- [{keyword, count}]
-    recommendations JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 与我相关推荐（带 reason、url、is_bookmarked）
     status          VARCHAR(20) NOT NULL DEFAULT 'generating'
                     CHECK (status IN ('generating','ready','failed')),
     notified_at     TIMESTAMPTZ,                         -- 邮件通知发送时间

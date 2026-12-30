@@ -56,8 +56,8 @@ func TestStructuredTasksValidateOutputs(t *testing.T) {
 		t.Errorf("single knowledge point result=%+v, err=%v", got, err)
 	}
 
-	report := structuredReply(`{"ai_summary":"摘要","repo_comments":[{"name":"owner/repo","ai_comment":"点评"}],"ai_opinions_summary":"观点","recommendations":[{"title":"资料","url":"https://example.com","reason":"相关","tags":[]}]}`)
-	if got, err := report.SummarizeWeek(ctx, nil); err != nil || len(got.Recommendations) != 1 || got.RepoComments[0].Name != "owner/repo" {
+	report := structuredReply(`{"ai_summary":"摘要","repo_comments":[{"name":"owner/repo","ai_comment":"点评"}]}`)
+	if got, err := report.SummarizeWeek(ctx, nil); err != nil || len(got.RepoComments) != 1 || got.RepoComments[0].Name != "owner/repo" {
 		t.Errorf("report result=%+v, err=%v", got, err)
 	}
 }

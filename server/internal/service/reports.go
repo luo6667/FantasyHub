@@ -13,17 +13,17 @@ import (
 	"github.com/luo6667/fantasy-hub/server/internal/model"
 	"github.com/luo6667/fantasy-hub/server/internal/mq"
 	"github.com/luo6667/fantasy-hub/server/internal/repo"
+	"github.com/luo6667/fantasy-hub/server/internal/scraper"
 )
 
 type ReportService struct {
-	repos     *repo.Repositories
-	jobs      *JobDispatcher
-	bookmarks *BookmarkService
-	now       func() time.Time
+	repos *repo.Repositories
+	jobs  *JobDispatcher
+	now   func() time.Time
 }
 
-func NewReportService(repos *repo.Repositories, jobs *JobDispatcher, bookmarks *BookmarkService, now func() time.Time) *ReportService {
-	return &ReportService{repos, jobs, bookmarks, now}
+func NewReportService(repos *repo.Repositories, jobs *JobDispatcher, now func() time.Time) *ReportService {
+	return &ReportService{repos, jobs, now}
 }
 
 type ReportIssue struct {
@@ -37,7 +37,6 @@ type ReportIssue struct {
 type ReportMetrics struct {
 	GitHubCount  int                `json:"github_count"`
 	NewStars     int                `json:"new_stars"`
-	NewsCount    int                `json:"news_count"`
 	WeekOverWeek map[string]float64 `json:"week_over_week"`
 	Sparklines   map[string][]int   `json:"sparklines"`
 }
@@ -55,23 +54,19 @@ type TrendingRepo struct {
 	Sparkline  []int    `json:"sparkline"`
 }
 
-type ReportArticle struct {
-	Title       string    `json:"title"`
-	URL         string    `json:"url"`
-	Source      string    `json:"source"`
-	Summary     string    `json:"summary"`
-	PublishedAt time.Time `json:"published_at"`
-}
-
-type ReportRecommendation struct {
-	Title        string   `json:"title"`
-	URL          string   `json:"url"`
-	Reason       string   `json:"reason"`
-	Tags         []string `json:"tags"`
-	IsBookmarked bool     `json:"is_bookmarked"`
-	Lang         string   `json:"lang"`
-	Stars        int      `json:"stars"`
-	Desc         string   `json:"desc"`
+func TrendingRepos(projects []scraper.TrendingProject) []TrendingRepo {
+	rows := make([]TrendingRepo, 0, len(projects))
+	for _, project := range projects {
+		tags := []string{}
+		if project.Language != "" {
+			tags = append(tags, project.Language)
+		}
+		rows = append(rows, TrendingRepo{
+			Name: project.Name, URL: project.URL, Lang: project.Language, Desc: project.Description,
+			Stars: project.Stars, DeltaStars: project.PeriodStars, Forks: project.Forks, Tags: tags, Sparkline: []int{},
+		})
+	}
+	return rows
 }
 
 type KeywordTrend struct {
@@ -81,20 +76,10 @@ type KeywordTrend struct {
 
 type ReportView struct {
 	ReportIssue
-	AISummary       string                 `json:"ai_summary"`
-	Metrics         ReportMetrics          `json:"metrics"`
-	TrendingRepos   []TrendingRepo         `json:"trending_repos"`
-	AINews          []ReportArticle        `json:"ai_news"`
-	AIOpinions      []ReportArticle        `json:"ai_opinions"`
-	KeywordTrends   []KeywordTrend         `json:"keyword_trends"`
-	Recommendations []ReportRecommendation `json:"recommendations"`
-}
-
-type SaveRecommendation struct {
-	Title   string         `json:"title"`
-	URL     string         `json:"url"`
-	Purpose *model.Purpose `json:"purpose"`
-	Tags    []string       `json:"tags"`
+	AISummary     string         `json:"ai_summary"`
+	Metrics       ReportMetrics  `json:"metrics"`
+	TrendingRepos []TrendingRepo `json:"trending_repos"`
+	KeywordTrends []KeywordTrend `json:"keyword_trends"`
 }
 
 func (s *ReportService) List(ctx context.Context) ([]ReportIssue, error) {
@@ -129,7 +114,7 @@ func (s *ReportService) Get(ctx context.Context, issue string) (ReportView, erro
 		if err != nil {
 			return ReportView{}, err
 		}
-		return s.view(ctx, row)
+		return s.view(row)
 	}
 	rows, err := s.repos.Reports.List(ctx)
 	if err != nil {
@@ -138,7 +123,7 @@ func (s *ReportService) Get(ctx context.Context, issue string) (ReportView, erro
 	sortReports(rows)
 	for _, row := range rows {
 		if issue == "" || row.IssueKey == issue {
-			return s.view(ctx, row)
+			return s.view(row)
 		}
 	}
 	return ReportView{}, repo.ErrNotFound
@@ -163,7 +148,7 @@ func (s *ReportService) GetCompact(ctx context.Context, issue string) (CompactRe
 	if err != nil {
 		return CompactReport{}, true, err
 	}
-	report, err := s.view(ctx, row)
+	report, err := s.view(row)
 	if err != nil {
 		return CompactReport{}, true, err
 	}
@@ -171,14 +156,14 @@ func (s *ReportService) GetCompact(ctx context.Context, issue string) (CompactRe
 	return CompactReport{report, facets.Languages, facets.HasAI}, true, err
 }
 
-func (s *ReportService) view(ctx context.Context, row model.WeeklyReport) (ReportView, error) {
+func (s *ReportService) view(row model.WeeklyReport) (ReportView, error) {
 	out := ReportView{ReportIssue: reportIssue(row), AISummary: row.AISummary}
 	for _, field := range []struct {
 		raw json.RawMessage
 		out any
 	}{
-		{row.Metrics, &out.Metrics}, {row.TrendingRepos, &out.TrendingRepos}, {row.AINews, &out.AINews},
-		{row.AIOpinions, &out.AIOpinions}, {row.KeywordTrends, &out.KeywordTrends}, {row.Recommendations, &out.Recommendations},
+		{row.Metrics, &out.Metrics}, {row.TrendingRepos, &out.TrendingRepos},
+		{row.KeywordTrends, &out.KeywordTrends},
 	} {
 		if len(field.raw) != 0 {
 			if err := json.Unmarshal(field.raw, field.out); err != nil {
@@ -187,53 +172,13 @@ func (s *ReportService) view(ctx context.Context, row model.WeeklyReport) (Repor
 		}
 	}
 	out.TrendingRepos = nonNilSlice(out.TrendingRepos)
-	out.AINews, out.AIOpinions = nonNilSlice(out.AINews), nonNilSlice(out.AIOpinions)
-	out.KeywordTrends, out.Recommendations = nonNilSlice(out.KeywordTrends), nonNilSlice(out.Recommendations)
+	out.KeywordTrends = nonNilSlice(out.KeywordTrends)
 	normalizeReportMetrics(&out.Metrics)
 	for i := range out.TrendingRepos {
 		item := &out.TrendingRepos[i]
 		item.Sparkline, item.Tags = nonNilSlice(item.Sparkline), nonNilSlice(item.Tags)
 	}
-	return out, s.setRecommendationBookmarks(ctx, out.Recommendations)
-}
-
-func (s *ReportService) setRecommendationBookmarks(ctx context.Context, recommendations []ReportRecommendation) error {
-	if len(recommendations) == 0 {
-		return nil
-	}
-	hashes := make([]string, len(recommendations))
-	var valid []string
-	for i, item := range recommendations {
-		if address, _, err := canonicalBookmarkURL(item.URL); err == nil {
-			hashes[i] = bookmarkURLHash(*address)
-			valid = append(valid, hashes[i])
-		}
-	}
-	saved := make(map[string]bool)
-	if s.repos.Pages != nil {
-		rows, err := s.repos.Pages.SavedURLHashes(ctx, valid)
-		if err != nil {
-			return err
-		}
-		for _, hash := range rows {
-			saved[hash] = true
-		}
-	} else {
-		rows, err := s.repos.Bookmarks.List(ctx)
-		if err != nil {
-			return err
-		}
-		for _, bookmark := range rows {
-			if address, _, err := canonicalBookmarkURL(bookmark.URL); err == nil {
-				saved[bookmarkURLHash(*address)] = true
-			}
-		}
-	}
-	for i := range recommendations {
-		recommendations[i].Tags = nonNilSlice(recommendations[i].Tags)
-		recommendations[i].IsBookmarked = saved[hashes[i]]
-	}
-	return nil
+	return out, nil
 }
 
 func normalizeReportMetrics(metrics *ReportMetrics) {
@@ -243,6 +188,8 @@ func normalizeReportMetrics(metrics *ReportMetrics) {
 	if metrics.Sparklines == nil {
 		metrics.Sparklines = map[string][]int{}
 	}
+	delete(metrics.WeekOverWeek, "news_count")
+	delete(metrics.Sparklines, "news_count")
 	delete(metrics.WeekOverWeek, "pr_alerts")
 	delete(metrics.Sparklines, "pr_alerts")
 	for _, key := range reportMetricKeys {
@@ -251,17 +198,13 @@ func normalizeReportMetrics(metrics *ReportMetrics) {
 	}
 }
 
-var reportMetricKeys = [...]string{"github_count", "new_stars", "news_count"}
+var reportMetricKeys = [...]string{"github_count", "new_stars"}
 
 func (s *ReportService) Generate(ctx context.Context) error {
 	year, week := s.now().ISOWeek()
 	issue := fmt.Sprintf("%04d-W%02d", year, week)
 	_, err := s.jobs.Enqueue(ctx, mq.ReportWeekly, "report:"+issue, weeklyTask{IssueKey: issue})
 	return err
-}
-
-func (s *ReportService) Bookmark(ctx context.Context, input SaveRecommendation) (BookmarkView, error) {
-	return s.bookmarks.CreateRecommendation(ctx, input.Title, input.URL, input.Purpose, input.Tags)
 }
 
 var issuePattern = regexp.MustCompile(`^(\d{4})-W(\d{2})$`)

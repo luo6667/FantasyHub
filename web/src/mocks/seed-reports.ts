@@ -1,11 +1,9 @@
 import type { WeeklyReport } from '../types/reports'
-import { dayMs, isoWeek } from './utils'
+import { isoWeek } from './utils'
 
 export function makeReport(offset: number, issueNo: number): WeeklyReport {
   const trend = [14, 23, 20, 36, 35, 42, 50]
   const period = isoWeek(offset)
-  const monday = Date.parse(period.period_start + 'T08:00:00Z')
-  const published = (day: number) => new Date(Math.min(Date.now(), monday + day * dayMs)).toISOString()
   const report: WeeklyReport = {
     ...period,
     issue_no: issueNo,
@@ -14,9 +12,8 @@ export function makeReport(offset: number, issueNo: number): WeeklyReport {
     metrics: {
       github_count: 5,
       new_stars: 30170,
-      news_count: 3,
-      week_over_week: { github_count: 25, new_stars: 31, news_count: 50 },
-      sparklines: { github_count: trend, new_stars: [10, 18, 30, 28, 35, 43, 57], news_count: [4, 7, 5, 7, 9, 12, 15] },
+      week_over_week: { github_count: 25, new_stars: 31 },
+      sparklines: { github_count: trend, new_stars: [10, 18, 30, 28, 35, 43, 57] },
     },
     trending_repos: [
       { name: 'langchain-ai / langgraph', url: 'https://github.com/langchain-ai/langgraph', lang: 'Python',
@@ -35,34 +32,10 @@ export function makeReport(offset: number, issueNo: number): WeeklyReport {
         stars: 32600, delta_stars: 4398, forks: 3800, desc: '连接 Agent 与浏览器操作。',
         ai_comment: '可以用浏览器任务作为 Agent 的回归评估场景。', tags: ['Agent'], sparkline: [16, 19, 17, 29, 37, 35, 41] },
     ],
-    ai_news: [
-      { title: '实时多模态 API 的应用模式', url: 'https://platform.openai.com/docs/guides/realtime', source: 'OpenAI',
-        summary: '语音与文本共享同一会话，应用可以处理低延迟交互。', published_at: published(4) },
-      { title: 'DeepSeek API 模型与调用说明', url: 'https://api-docs.deepseek.com/', source: 'DeepSeek',
-        summary: '用于评估不同调用模式的输出能力、成本与时延。', published_at: published(3) },
-      { title: 'AI Index 报告', url: 'https://hai.stanford.edu/ai-index', source: 'Stanford HAI',
-        summary: '从技术指标、产业投入和使用情况观察 AI 趋势。', published_at: published(2) },
-    ],
-    ai_opinions: [
-      { title: '构建可评估的 Agent', url: 'https://blog.langchain.com/', source: 'LangChain Blog',
-        summary: '先定义可观察的正确行为，再逐步扩大 Agent 的自主范围。', published_at: published(4) },
-      { title: '让 Agent 从演示进入工作流', url: 'https://www.anthropic.com/research/building-effective-agents', source: 'Anthropic',
-        summary: '简单的组合模式通常更容易调试和验证。', published_at: published(2) },
-      { title: '开源模型落地需要哪些评估', url: 'https://ai.meta.com/research/', source: 'Meta AI',
-        summary: '用与你的产品相关的任务评估模型，记录速度、资源占用与效果之间的取舍。', published_at: published(1) },
-    ],
     keyword_trends: [
       { keyword: 'Agent', count: 9800 }, { keyword: '多模态', count: 7200 },
       { keyword: 'RAG', count: 5600 }, { keyword: '推理优化', count: 4800 },
       { keyword: '浏览器自动化', count: 3700 },
-    ],
-    recommendations: [
-      { title: 'cloudwego / eino', url: 'https://github.com/cloudwego/eino', lang: 'Go', stars: 12400,
-        desc: 'Go 语言 LLM 应用开发框架。', reason: '与你收藏的 LangGraph 和 Go 资料相关。', tags: ['AI Agent', 'Go'], is_bookmarked: false },
-      { title: 'google / adk-go', url: 'https://github.com/google/adk-go', lang: 'Go', stars: 3800,
-        desc: '面向 Go 的 Agent Development Kit。', reason: '适合比较 Go Agent 工具抽象。', tags: ['AI Agent', 'Go'], is_bookmarked: false },
-      { title: 'mark3labs / mcp-go', url: 'https://github.com/mark3labs/mcp-go', lang: 'Go', stars: 5100,
-        desc: 'Go 语言的 Model Context Protocol 实现。', reason: '与你关注的 Agent 工具链相关。', tags: ['MCP', 'Go'], is_bookmarked: false },
     ],
   }
 
@@ -74,13 +47,10 @@ export function makeReport(offset: number, issueNo: number): WeeklyReport {
     report.trending_repos = lastWeek
       ? report.trending_repos.filter(({ lang }) => lang !== 'Go')
       : report.trending_repos.slice(1, 4)
-    report.ai_news = report.ai_news.slice(lastWeek ? 1 : 2)
-    report.ai_opinions = report.ai_opinions.slice(lastWeek ? 1 : 0, lastWeek ? 3 : 1)
     report.keyword_trends = report.keyword_trends.map(({ keyword, count }) =>
       ({ keyword, count: Math.round(count * (lastWeek ? 0.76 : 0.62)) }))
     report.metrics.github_count = report.trending_repos.length
     report.metrics.new_stars = report.trending_repos.reduce((sum, { delta_stars }) => sum + delta_stars, 0)
-    report.metrics.news_count = report.ai_news.length
   }
 
   return report

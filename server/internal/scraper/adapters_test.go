@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -15,6 +16,40 @@ import (
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(request *http.Request) (*http.Response, error) { return f(request) }
+
+func TestWeeklyReportProxyOnlyConnectsToReportSources(t *testing.T) {
+	connections := make(chan string, 2)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		connections <- req.Method + " " + req.Host
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	client, err := scraper.NewWeeklyReportHTTPClient(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = scraper.NewTrendingClient(client).Trending(context.Background(), scraper.TrendingWeek)
+	if err == nil {
+		t.Fatal("expected the test proxy to reject the tunnel")
+	}
+	select {
+	case target := <-connections:
+		if target != "CONNECT github.com:443" {
+			t.Fatalf("unexpected proxy target %q", target)
+		}
+	default:
+		t.Fatal("weekly Trending request bypassed the configured proxy")
+	}
+	_, err = scraper.NewFeedClient(client).FetchFeed(context.Background(), "https://example.org/rss", "", "")
+	if err == nil || !strings.Contains(err.Error(), "unexpected weekly report source") {
+		t.Fatalf("unexpected result for an unapproved source: %v", err)
+	}
+	select {
+	case target := <-connections:
+		t.Fatalf("unapproved source reached the proxy: %q", target)
+	default:
+	}
+}
 
 func response(req *http.Request, status int, content string, headers http.Header) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(content)), Header: headers, Request: req}

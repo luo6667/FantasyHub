@@ -20,7 +20,7 @@ func TestWorkspaceRoutesCoverThePublishedContract(t *testing.T) {
 	jobs := service.NewJobDispatcher(repositories.JobRuns, &brokerMock{}, time.Now)
 	bookmarks := service.NewBookmarkService(repositories, jobs, time.Now)
 	system := service.NewSystemService(repositories, jobs, repo.NewMemoryReservations(time.Now), hub, service.SystemOptions{Now: time.Now})
-	reports := service.NewReportService(repositories, jobs, bookmarks, time.Now)
+	reports := service.NewReportService(repositories, jobs, time.Now)
 	reviews := service.NewReviewService(repositories, time.Now)
 	router := handler.NewWorkspaceRouter(nil, bookmarks, system, hub,
 		handler.WithDashboard(reports, reviews))
@@ -58,8 +58,7 @@ DELETE /api/bookmarks/groups/:purpose`,
 GET /api/reports
 GET /api/reports/latest
 GET /api/reports/:issue_key
-POST /api/reports/generate
-POST /api/reports/recommendations/bookmark`,
+POST /api/reports/generate`,
 		"reviews": `
 GET /api/reviews/sources
 POST /api/reviews/sources/upload

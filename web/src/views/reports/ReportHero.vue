@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { spotlightMove } from '../../composables/visualFeedback'
-import { ArrowRight, CalendarDays, Sparkles, Star } from '@lucide/vue'
+import { ArrowRight, Sparkles, Star } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ReportIssue, ReportMetrics, WeeklyReport } from '../../types/reports'
-import { compactCount, githubMark, isCurrentIssue, issueDates } from './presentation'
+import { compactCount, githubMark } from './presentation'
+import ReportKeywords from './ReportKeywords.vue'
 import ReportSparkline from './ReportSparkline.vue'
 
-const props = defineProps<{ report?: WeeklyReport; issues: ReportIssue[]; generating: boolean }>()
-defineEmits<{ history: []; generate: []; summary: []; refresh: [] }>()
+const props = defineProps<{ report?: WeeklyReport; issues: ReportIssue[] }>()
+defineEmits<{ summary: [] }>()
 
 type Metric = keyof ReportMetrics['week_over_week']
 const metrics = [
   { key: 'github_count', label: 'GitHub 上榜项目' },
   { key: 'new_stars', label: '新增 Stars', icon: Star },
-  { key: 'news_count', label: 'AI 资讯', icon: Sparkles, unit: '条' },
 ] as const
 
 const periods = computed(() => {
@@ -28,33 +28,13 @@ const periods = computed(() => {
     Date.parse(issue.period_start) >= start - 6 * week).map(issue => issue.period_start).sort(), report.period_start]
 })
 
-const current = computed(() => !props.report || isCurrentIssue(props.report))
 function change(type: Metric) {
   return props.report?.metrics.week_over_week[type]
 }
 </script>
 
 <template>
-  <div class="report-hero" :class="{ 'report-hero-solo': !report }">
-    <header class="report-intro">
-      <p class="report-kicker mono-meta">ISSUE <span v-if="report">{{ String(report.issue_no).padStart(3, '0') }} · {{ report.issue_key.replace('-', ' ') }}</span></p>
-      <div class="report-title-line">
-        <h1 id="page-title">{{ current ? '本周热点报告' : '热点周报' }}</h1>
-        <div v-if="report" class="report-issue-meta">
-          <span class="report-period"><CalendarDays :size="15" aria-hidden="true" />{{ issueDates(report) }}</span>
-          <span class="report-issue-tag">第 {{ report.issue_no }} 期</span>
-        </div>
-      </div>
-      <p class="report-intro-copy">GitHub 开源趋势 × AI 前沿动态，<br class="report-intro-break" />一周值得关注的变化，都在这里。</p>
-      <div class="report-intro-actions">
-        <button type="button" class="report-link" @click="$emit('history')">查看往期 <ArrowRight :size="14" aria-hidden="true" /></button>
-        <button type="button" class="report-button report-primary" :disabled="generating" @click="$emit('generate')">
-          <Sparkles :size="14" aria-hidden="true" />{{ generating ? '正在生成…' : '生成本周报告' }}
-        </button>
-        <button v-if="generating" type="button" class="report-link" @click="$emit('refresh')">刷新进度</button>
-      </div>
-    </header>
-
+  <aside class="report-sidebar" aria-label="周报导读和数据">
     <section v-if="report" class="report-summary report-panel" @pointermove="spotlightMove" aria-labelledby="report-summary-title">
       <h2 id="report-summary-title"><Sparkles :size="17" aria-hidden="true" />编辑导读</h2>
       <p>{{ report.ai_summary || '本期摘要正在生成。' }}</p>
@@ -79,9 +59,9 @@ function change(type: Metric) {
           :values="report.metrics.sparklines[metric.key]"
           :periods="periods"
           :label="metric.label + '各期趋势'"
-          :tone="metric.key === 'news_count' ? 'green' : 'gold'"
         />
       </div>
     </section>
-  </div>
+    <ReportKeywords v-if="report" class="report-panel" :keywords="report.keyword_trends" />
+  </aside>
 </template>
