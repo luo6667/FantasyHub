@@ -164,7 +164,6 @@ onUnmounted(() => {
 .nav-link:hover, .router-link-active { color: var(--color-ink); background: var(--color-paper); }
 .nav-link.router-link-active { font-weight: 650; }
 .nav-link.router-link-active svg { color: var(--color-accent); }
-.nav-link:focus-visible { outline-offset: -2px; }
 .nav-badge, .nav-dot, .bell-badge {
   position: absolute;
   top: 0;

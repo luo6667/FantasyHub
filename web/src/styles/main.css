@@ -25,11 +25,15 @@ html {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-ui);
+  scrollbar-gutter: stable;
 }
 
-:focus-visible, .el-input__wrapper:has(input:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+:focus { outline: none; }
+:root :is(.el-input, .el-textarea) {
+  --el-input-focus-border-color: var(--el-input-border-color, var(--el-border-color));
+}
+:root .el-select__wrapper.is-focused {
+  box-shadow: inset 0 0 0 1px var(--el-border-color);
 }
 
 :root {
@@ -70,9 +74,8 @@ html {
   border-color: transparent;
 }
 
-:where(button, .kb-citation) { transition: background-color 140ms ease, border-color 140ms ease, scale 90ms ease, translate 140ms ease; }
+button { transition: background-color 140ms ease, border-color 140ms ease, scale 90ms ease, translate 140ms ease; }
 :where(button:not(:disabled)):active { scale: .97; }
-.kb-citation[data-related="true"] { translate: 0 -2px; }
 @keyframes workbench-pulse { from { opacity: .55; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -84,7 +87,6 @@ html {
   }
   .module-enter-enter-from { transform: none; }
   :where(button):active { scale: none; }
-  .kb-citation[data-related="true"] { translate: none; }
 }
 
 .copy-feedback { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; width: auto; }
@@ -117,7 +119,7 @@ html {
 @keyframes workbench-shimmer { to { background-position: -160% 0; } }
 @keyframes workbench-image-in { from { opacity: 0; filter: blur(3px); } }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :is(.report-summary, .daily-digest):hover {
+  .report-summary:hover {
     background-image: radial-gradient(15rem circle at var(--spot-x, -30rem) var(--spot-y, -30rem), #ff642d14, transparent 92%);
   }
 }
@@ -128,10 +130,10 @@ html {
 .fold-chevron { transition: rotate 160ms ease; }
 [aria-expanded="true"] .fold-chevron { rotate: 45deg; }
 
-:where(.bookmark-row, .pr-row, .kb-doc) {
+:where(.bookmark-row, .pr-row) {
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-:where(.bookmark-row, .pr-row, .kb-doc):hover { background-color: var(--color-wash); }
+:where(.pr-row):hover { background-color: var(--color-wash); }
 
 .chart-loading {
   min-height: 1rem;

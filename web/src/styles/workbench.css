@@ -4,7 +4,8 @@
   padding: 0.42rem 0.26rem; color: var(--color-muted); font-size: 0.83rem;
 }
 .workbench-error { color: var(--color-danger); }
-.workbench-text-button { color: var(--color-accent); text-decoration: underline; text-underline-offset: 0.18rem; }
+.workbench-text-button { color: var(--color-accent-text); font-weight: 600; }
+.workbench-text-button:hover { color: var(--color-accent-hover); }
 .workbench-results, .workbench-alert-list {
   display: grid; min-width: 0; max-height: 54dvh; overflow: auto; gap: 0.48rem; padding: 0.18rem 0.22rem;
 }
